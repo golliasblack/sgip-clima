@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1529">
 <title>SGIP Clima | Black and White</title>
-<meta name="description" content="Previsão do tempo no mapa do Brasil: temperatura, chuva, rajadas e severidade de tempestade para as próximas 48 horas.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src blob:; img-src 'self' data: blob: https:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://server.arcgisonline.com https://*.basemaps.cartocdn.com https://gibs.earthdata.nasa.gov https://raw.githubusercontent.com https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="description" content="Previsão do tempo e risco de falha e queda de tensão em linhas elétricas, com fontes públicas atualizadas a cada hora.">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
@@ -21,15 +23,22 @@
     </form>
   </header>
   <div id="aviso" role="status" hidden></div>
+  <nav id="abas" role="tablist"><button role="tab" type="button" data-aba="visao" aria-selected="true">Clima</button><button role="tab" type="button" data-aba="rede" aria-selected="false">Rede</button><button role="tab" type="button" data-aba="conta" aria-selected="false">Entrar</button></nav>
   <main id="visao">
     <h2>Mostrar no mapa</h2>
     <div id="variaveis" role="radiogroup" aria-label="Variável no mapa"></div>
     <h2>Camadas</h2>
     <label class="chave"><span><b>Capitais</b><small>27 pontos de previsão</small></span><input id="cCapitais" type="checkbox" role="switch" checked></label>
-    <label class="chave"><span><b>Rede elétrica</b><small>Demonstração, traçado ilustrativo</small></span><input id="cRede" type="checkbox" role="switch" checked></label>
+    <label class="chave"><span><b>Rede elétrica</b><small id="cRedeS">Cor pelo nível de risco</small></span><input id="cRede" type="checkbox" role="switch" checked></label>
+    <label class="chave"><span><b>Alertas oficiais</b><small id="cAvisosS">Defesa Civil</small></span><input id="cAvisos" type="checkbox" role="switch" checked></label>
+    <label class="chave"><span><b>Queimadas</b><small id="cFogoS">INPE, últimas 24 h</small></span><input id="cFogo" type="checkbox" role="switch"></label>
+    <label class="chave"><span><b>Nuvens por satélite</b><small id="cNuvensS">GOES infravermelho, NASA</small></span><input id="cNuvens" type="checkbox" role="switch"></label>
+    <label class="chave"><span><b>Câmeras</b><small id="cCamS">Entre para ver</small></span><input id="cCam" type="checkbox" role="switch"></label>
     <h2 id="tDestaques">Destaques</h2>
     <ol id="destaques"></ol>
   </main>
+  <main id="rede" hidden></main>
+  <main id="conta" hidden></main>
   <main id="detalhe" hidden></main>
   <footer><button id="bFontes" type="button">Fontes e limites</button><span id="atualizado">Carregando…</span></footer>
 </aside>
@@ -44,15 +53,16 @@
 </section>
 <dialog id="fontes">
   <h2>Fontes e limites</h2>
-  <p><b>Previsão:</b> <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, licença CC BY 4.0. O navegador guarda a consulta por 15 minutos.</p>
-  <p><b>Severidade de tempestade:</b> índice SSI do SGIP com rajada, vento, chuva e CAPE. O índice original também usa raios. Como não há fonte de raios ligada, esse peso foi redistribuído entre os demais.</p>
-  <p><b>Rede elétrica:</b> subestações e linhas de demonstração do SGIP, com posições aproximadas. A cor mostra só a severidade do tempo prevista no local, não o estado do equipamento.</p>
-  <p><b>Mapas:</b> Esri World Imagery, CARTO e OpenStreetMap.</p>
+  <div id="estadoFontes"></div>
+  <p><b>Severidade de tempestade:</b> índice SSI com rajada, vento, chuva e CAPE. Não há fonte de raios ligada, então o peso dela foi redistribuído.</p>
+  <p><b>Queda de tensão:</b> modelo pi da linha, com resistência corrigida pela temperatura do condutor (método IEEE 738) e carga estimada por hora e calor. A faixa 10–90% vem de Monte Carlo com a divergência entre ECMWF, GFS e ICON.</p>
+  <p><b>Chance de falha:</b> regressão de Poisson bayesiana. Começa com pesos estimados e aprende com as falhas que você registra.</p>
+  <p><b>Linhas de demonstração:</b> traçado, extensão e carga ilustrativos. Não representam o estado real dessas instalações.</p>
+  <p><b>Mapas:</b> Esri World Imagery, CARTO, OpenStreetMap e NASA GIBS.</p>
   <p class="nota">Uso informativo. Em emergência, siga a Defesa Civil e a sua distribuidora.</p>
   <form method="dialog"><button>Fechar</button></form>
 </dialog>
 <script src="vendor/maplibre-gl.js"></script>
-<script src="dados.js"></script>
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

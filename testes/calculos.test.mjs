@@ -10,7 +10,7 @@ test("queda de tensão bate com a fórmula RP+XQ em linha curta", () => {
   perto(f.queda, 100 * (R * 4 + X * Q) / 13.8 ** 2, .5);
 });
 test("carga impossível é sinalizada como colapso", () => { assert.equal(C.fluxo(C.completar({ kv: 13.8, km: 60 }), 40).ok, false); });
-test("linha longa sem carga sobe a tensão (efeito Ferranti)", () => { assert.ok(C.fluxo(C.completar({ kv: 500, km: 300, vs: 1 }), 0).v > 1.01); });
+test("linha longa sem carga sobe a tensão (efeito Ferranti)", () => { assert.ok(C.fluxo(C.completar({ kv: 500, km: 300, vs: 1, comp: 0 }), 0).v > 1.01); assert.equal(C.faixaTensao(500, 1.22), "crítica"); });
 test("afundamento: falta perto é pior que longe; monofásica é mais branda", () => { const l = C.completar({ kv: 138, km: 80 }); assert.ok(C.afundamento(l, .1, "3f") < C.afundamento(l, .9, "3f")); assert.ok(C.afundamento(l, .5, "1f") > C.afundamento(l, .5, "3f")); });
 test("treino recupera o peso da trovoada e sem dados mantém o inicial", () => {
   const r = C.sorteio(3), d = []; for (let i = 0; i < 1500; i++) { const t = r() < .3 ? 1 : 0, mu = .02 * Math.exp(3 * t); d.push({ x: [0, 0, 0, t, 0, 0], base: .02, y: r() < 1 - Math.exp(-mu) ? 1 : 0 }); }

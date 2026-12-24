@@ -14,7 +14,7 @@ export const CABOS = { Penguin: { r: .27, d: .01431 }, Linnet: { r: .170, d: .01
 export const classe = (kv) => Object.keys(CLASSES).reduce((a, k) => Math.abs(Math.log(k / kv)) < Math.abs(Math.log(a / kv)) ? k : a);
 export function completar(l) {
   const c = CLASSES[classe(l.kv)], cabo = CABOS[l.cabo || c.cabo] || CABOS.Drake;
-  return { carga: 0, fp: l.kv >= 69 ? .98 : .95, vs: 1.03, scc: l.kv >= 230 ? 8000 : l.kv >= 69 ? 2500 : 200, tmax: 75, ...l, x: l.x ?? c.x, b: l.b ?? c.b, n: l.n ?? c.n, r: l.r ?? cabo.r, d: l.d ?? cabo.d, falhas: l.falhas ?? c.falhas };
+  return { carga: 0, fp: l.kv >= 69 ? .98 : .95, vs: 1.03, scc: l.kv >= 230 ? 8000 : l.kv >= 69 ? 2500 : 200, tmax: 75, ...l, x: l.x ?? c.x, b: (l.b ?? c.b) * (1 - (l.comp ?? (l.kv >= 345 && l.km > 200 ? .7 : 0))), n: l.n ?? c.n, r: l.r ?? cabo.r, d: l.d ?? cabo.d, falhas: l.falhas ?? c.falhas };
 }
 
 /* ---------- 1. Térmica do condutor, regime permanente (método IEEE 738) ---------- */
@@ -52,8 +52,8 @@ export function fluxo(linha, MW, Tc = 50, vs = linha.vs ?? 1) {
 }
 /* Faixas adequada / precária / crítica (referência: PRODIST Módulo 8; confirme a revisão vigente) */
 export function faixaTensao(kv, v) {
-  const [a, c] = kv >= 230 ? [.95, .93] : kv >= 69 ? [.95, .90] : [.93, .90];
-  return v >= a ? "adequada" : v >= c ? "precária" : "crítica";
+  const [a, c] = kv >= 230 ? [.95, .93] : kv >= 69 ? [.95, .90] : [.93, .90], [sa, sc] = kv >= 69 ? [1.05, 1.07] : [1.05, 1.06];
+  return v >= a && v <= sa ? "adequada" : v >= c && v <= sc ? "precária" : "crítica";
 }
 /* PREMISSA: curva horária e sensibilidade da carga à temperatura */
 const CURVA = [.72, .69, .67, .66, .67, .71, .78, .85, .91, .95, .97, .98, .96, .97, .99, .99, .98, .98, 1, .99, .95, .89, .82, .76];
@@ -120,7 +120,7 @@ export function analisar(linhaCrua, s, opc = {}) {
   }
   const p24 = probabilidade(horas.slice(0, 24).map((o) => o.lam)), p48 = probabilidade(horas.map((o) => o.lam)), vt = monteCarloVTCD(l), p = (k) => 1 - Math.exp(-horas.slice(0, 24).reduce((a, o) => a + o.lam, 0) * vt[k]);
   const pico = horas.reduce((a, o, i) => o.lam > horas[a].lam ? i : a, 0), xp = horas[pico].x, contrib = xp.map((v, i) => ({ nome: FATORES[i], peso: v * m.beta[i] })).filter((c) => c.peso > .01).sort((a, b) => b.peso - a.peso);
-  const pior = l.carga > 0 ? horas.reduce((a, o, i) => o.queda > horas[a].queda ? i : a, 0) : null;
+  const pior = l.carga > 0 ? horas.reduce((a, o, i) => Math.abs(o.v - 1) > Math.abs(horas[a].v - 1) ? i : a, 0) : null;
   const normalDia = 1 - Math.exp(-l.falhas * l.km / 100 / 365 * Math.exp(m.b0));
   return { linha: l, horas, p24, p48, vtcd: vt, pAfund90: p("abaixo90"), pAfund70: p("abaixo70"), pico, contrib, pior, normalDia, vezes: p24 / normalDia };
 }

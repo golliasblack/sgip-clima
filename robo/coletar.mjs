@@ -40,7 +40,7 @@ const treino = Object.entries(hist).flatMap(([id, ds]) => Object.entries(ds).fil
 const modelo = C.treinar(treino), analises = [], fogos = pub.fogo;
 todas.forEach((l, i) => {
   const s = series[i]; if (!s) return; const cortado = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v.slice(h0, h0 + 48)]));
-  const pts = [0, .25, .5, .75, 1].map((f) => [l.lat1 + (l.lat2 - l.lat1) * f, l.lon1 + (l.lon2 - l.lon1) * f]), fogoKm = fogos.length ? Math.min(...fogos.map((f) => Math.min(...pts.map((p) => C.distKm(p, f))))) : null;
+  const pts = Array.from({ length: 41 }, (_, k) => k / 40).map((f) => [l.lat1 + (l.lat2 - l.lat1) * f, l.lon1 + (l.lon2 - l.lon1) * f]), fogoKm = fogos.length ? Math.min(...fogos.map((f) => Math.min(...pts.map((p) => C.distKm(p, f))))) : null;
   const a = C.analisar(l, cortado, { fogoKm, sig: sig[i] || undefined, modelo, n: 40 }), q = a.pior == null ? null : a.horas[a.pior];
   analises.push({ l, a, r: { id: l.id, nome: l.nome, s, fogoKm: fogoKm == null ? null : +fogoKm.toFixed(1), sig: sig[i] || null, nivel: C.nivelRede(a), p24: a.p24, vezes: a.vezes, queda: q && +q.queda.toFixed(2), v: q && +q.v.toFixed(4), faixa: q?.faixa ?? null, uso: q ? +Math.max(...a.horas.map((o) => o.uso)).toFixed(3) : null, pAfund90: a.pAfund90, quando: a.horas[a.pico].t, causa: a.contrib[0]?.nome ?? null } });
   if (!l.demo) { const x = extremosDia(s); (hist[l.id] ??= {})[dia] = { x: C.fatores(x, fogoKm), base: C.completar(l).falhas * l.km / 100 / 365, p: a.p24 }; }
