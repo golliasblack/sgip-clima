@@ -12,6 +12,8 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install -q pandas pyarrow requests duckdb lightgbm scikit-learn scipy
       - run: mkdir -p saida && if git fetch --depth 1 origin dados-teste; then git archive FETCH_HEAD | tar x -C saida; fi
+      - uses: actions/cache@v4
+        with: { path: cache, key: "aneel-${{ github.run_id }}", restore-keys: "aneel-" }
       - run: python -u pesquisa/rodar.py
       - if: always()
         run: |
