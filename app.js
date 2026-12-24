@@ -372,7 +372,8 @@ let ordemF = "n", verF = 8;
 function telaAgora() {
   const A0 = $("#agora"), p = est.pub; if (!p || !porId.size) { A0.innerHTML = "<p class='dica'>Carregando…</p>"; return; }
   const F = p.faltas.filter((f) => f[1] > 0 && porId.has(f[0])), tot = F.reduce((s, f) => s + f[1], 0), v = ordemF === "n" ? [...F].sort((a, b) => b[1] - a[1]) : F.filter((f) => f[2] >= 1000).sort((a, b) => parte(b) - parte(a));
-  const av = [...p.avisos].sort((a, b) => ["Extreme", "Severe"].includes(b.sev) - ["Extreme", "Severe"].includes(a.sev) || b.ini - a.ini), R = new Map(); for (const x of p.raios?.g || []) { const c = maisPerto(x[0], x[1]); if (c && c.km < 40) { const o = R.get(c.id) || { c, n: 0 }; o.n += x[2]; R.set(c.id, o); } }
+  const av = [...p.avisos].sort((a, b) => ["Extreme", "Severe"].includes(b.sev) - ["Extreme", "Severe"].includes(a.sev) || b.ini - a.ini), R = new Map(), rg = new Map(); for (const [a, b, q] of p.raios?.g || []) { const k = Math.round(a * 4) + "_" + Math.round(b * 4), o = rg.get(k) || [a, b, 0]; o[2] += q; rg.set(k, o); }
+  for (const x of [...rg.values()].sort((a, b) => b[2] - a[2]).slice(0, 30)) { const c = maisPerto(x[0], x[1]); if (c && c.km < 40) { const o = R.get(c.id) || { c, n: 0 }; o.n += x[2]; R.set(c.id, o); } }
   const ra = [...R.values()].sort((a, b) => b.n - a.n), ri = (p.rios || []).map((x, i) => ({ x, i })).filter((o) => o.x[2] > 1).sort((a, b) => b.x[2] - a.x[2]), us = usinas.filter((u) => u.e !== "n" && u.mw >= 30).sort((a, b) => (b.e === "x") - (a.e === "x") || (b.mw - b.disp) - (a.mw - a.disp));
   const qd = Object.keys(est.carga?.a || {}).map((k) => cargaDe(null, k)).filter((o) => o?.al);
   const top = pontos.filter((q) => !q.extra).map((q) => { const h = riscoDe(q); return h && { q, x: h.slice(0, 24).reduce((a, b) => b.vezes > a.vezes ? b : a) }; }).filter((o) => o?.x.vezes >= 1.5).sort((a, b) => b.x.vezes - a.x.vezes).slice(0, 4);
