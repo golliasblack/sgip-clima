@@ -47,8 +47,8 @@ A lista pública fica em `cameras.json`. Com uma chave grátis da Windy Webcams 
 - Não há recuperação de senha. Se o master perder a dele, os dados privados se perdem.
 - Não cadastre dados da empresa sem autorização.
 
-## Atualização a cada 10 minutos
-O cron do GitHub atrasa ou pula execuções. Para um ritmo firme, crie em *Settings > Environments* um ambiente chamado `ritmo` com **Wait timer** de 10 minutos. Cada execução (cerca de 1 minuto) agenda a próxima, que espera sem ocupar máquina. Há uma trava: sem o tempo de espera configurado, o ciclo não se repete. Depois de criar, rode uma vez em *Actions > Coletar dados e avisar > Run workflow*.
+## Atualização a cada 5 minutos
+O cron do GitHub atrasa ou pula execuções.Cada execução (cerca de 1 minuto) agenda a próxima, que espera sem ocupar máquina. Há uma trava: sem o tempo de espera configurado, o ciclo não se repete. Depois de criar, rode uma vez em *Actions > Coletar dados e avisar > Run workflow*.
 
 ## Como a falta de energia é prevista
 1. **Média do município.** Interrupções registradas na ANEEL de novembro de 2025 a outubro de 2026 (`municipios.json`).
