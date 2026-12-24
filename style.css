@@ -7,9 +7,9 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{out
 #painel{display:flex;flex-direction:column;min-height:0;height:100dvh;border-right:1px solid var(--linha)}
 header{padding:18px 18px 12px}.marca{display:flex;gap:11px;align-items:center;margin-bottom:14px}
 h1{font-size:20px;line-height:1.1;margin:0;letter-spacing:-.02em}.marca p{margin:2px 0 0;font-size:12px;color:var(--sub)}
-#busca{position:relative}#q{width:100%;padding:11px 13px;border-radius:9px;border:1px solid var(--linha);background:var(--card)}#q::placeholder{color:var(--sub)}
-#resultados{position:absolute;z-index:9;left:0;right:0;top:calc(100% + 4px);margin:0;padding:4px;list-style:none;background:#1b294a;border:1px solid var(--linha);border-radius:9px;box-shadow:0 10px 30px #0008}
-#resultados button{width:100%;text-align:left;padding:9px;border:0;border-radius:6px;background:none}#resultados button:hover{background:#2a3b66}#resultados li.vazio{padding:9px;color:var(--sub)}
+.procura{position:relative}#q{width:100%;padding:11px 13px;border-radius:9px;border:1px solid var(--linha);background:var(--card)}#q::placeholder{color:var(--sub)}
+.achados{position:absolute;z-index:9;left:0;right:0;top:calc(100% + 4px);margin:0;padding:4px;list-style:none;background:#1b294a;border:1px solid var(--linha);border-radius:9px;box-shadow:0 10px 30px #0008}
+.achados button{width:100%;text-align:left;padding:9px;border:0;border-radius:6px;background:none}.achados button:hover{background:#2a3b66}.achados li.vazio{padding:9px;color:var(--sub)}
 #aviso{margin:0 18px 8px;padding:10px 12px;border-radius:8px;background:#4a3510;color:#ffe3a6;font-size:13.5px}
 main{flex:1;overflow:auto;padding:4px 18px 18px;scrollbar-width:thin;scrollbar-color:#3b4d7c transparent}
 h2{font-size:15px;margin:18px 0 9px}#visao h2:first-child{margin-top:6px}
@@ -38,7 +38,7 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:8px;pad
 .sev{padding:11px 13px;border-radius:9px}.sev small{display:block}
 .gr{margin:0 0 12px}.gr figcaption{display:flex;justify-content:space-between;font-size:13px}.gr figcaption span{color:var(--sub)}.gr svg{display:block;width:100%;height:78px;touch-action:pan-y}.gr text{fill:var(--sub);font-size:10px}
 .dias{width:100%;border-collapse:collapse}.dias td{padding:7px 0;border-bottom:1px solid var(--linha);font-variant-numeric:tabular-nums}.dias td:not(:first-child){text-align:right}.dias svg{width:22px;height:22px;vertical-align:middle}.dias .mn{color:var(--sub)}
-dialog{max-width:470px;border:1px solid var(--linha);border-radius:14px;background:var(--fundo);color:var(--txt);padding:22px}dialog::backdrop{background:#000a}dialog h2{margin:0 0 10px;font-size:19px}dialog a{color:var(--ac)}dialog .nota{color:var(--sub)}dialog button{border:0;border-radius:8px;padding:9px 18px;background:var(--ac);color:#04182a;font-weight:650}
+dialog{max-width:470px;border:1px solid var(--linha);border-radius:14px;background:var(--fundo);color:var(--txt);padding:22px}dialog::backdrop{background:#000a}dialog h2{margin:0 0 10px;font-size:19px}dialog a{color:var(--ac)}dialog .nota{color:var(--sub)}
 .maplibregl-ctrl-attrib{font-size:11px;color:#222}
 @media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:56dvh auto;height:auto}#area{grid-row:1;height:56dvh}#painel{height:auto;border:0}main{overflow:visible}.tempo{bottom:28px;padding:8px 11px 6px}#legenda span{padding:2px 5px;font-size:10.5px}#hora{min-width:0;font-size:13.5px}.marcas{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -53,3 +53,11 @@ form label{display:block;margin:10px 0;font-size:13.5px;color:var(--sub)}form in
 .cheio{width:100%;margin-top:6px;padding:11px;border:0;border-radius:8px;background:var(--ac);color:#04182a;font-weight:650}.cheio:disabled{opacity:.6}.erro{color:#ffb3c0;margin:8px 0;font-size:14px}.erro:empty{display:none}
 details{margin:8px 0}summary{cursor:pointer;color:var(--ac);padding:5px 0}.passos{padding-left:20px;margin:6px 0;font-size:13.5px}.quem{display:flex;align-items:center;justify-content:space-between;padding:8px 0}.quem button{border:1px solid var(--linha);background:none;border-radius:7px;padding:6px 12px}
 .alerta{padding:10px 12px;border-radius:8px;background:#4a3510;color:#ffe3a6;font-size:13.5px;overflow-wrap:anywhere}.alerta b{user-select:all}.cam{width:100%;border-radius:9px;background:var(--card);min-height:120px}
+
+.leve{border:1px solid var(--linha);border-radius:8px;background:var(--card);color:var(--txt);padding:8px 12px;font-size:13.5px}.leve:hover{border-color:var(--ac)}.larga{width:100%;margin-top:8px;padding:10px}a.cheio{display:block;text-align:center;text-decoration:none}
+.topo{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}.topo p{margin:2px 0 0;color:var(--sub)}.topo .leve{flex:none;max-width:130px}.dt .gr:first-of-type{margin-top:12px}
+.campo{display:block;font-size:13.5px;color:var(--sub);margin:6px 0 10px}.campo input,.campo select{display:block;width:100%;margin-top:4px;padding:10px 11px;border-radius:8px;border:1px solid var(--linha);background:var(--card);color:var(--txt);font:inherit;font-size:15px}
+.horas{font-size:13px;font-variant-numeric:tabular-nums}.horas th{font-weight:600;color:var(--sub);text-align:right;padding:6px 0 6px 6px;vertical-align:bottom}.horas th:first-child{text-align:left}.horas td{padding:6px 0}.horas i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.itens a{color:var(--ac)}.emlinha{display:grid;grid-template-columns:1fr auto;gap:0 10px;align-items:end}.emlinha .cheio{width:auto;margin:0 0 10px;padding:11px 16px}.emlinha .erro{grid-column:1/-1}.video{aspect-ratio:16/9;border:0;display:block}
+.casa{padding:3px 9px;border-radius:12px;background:#fff;color:#0d1529;font-weight:700;font-size:13px;box-shadow:0 2px 8px #000a;pointer-events:none;z-index:4}.casa::after{content:"";position:absolute;left:50%;top:100%;transform:translateX(-50%);border:6px solid transparent;border-top-color:#fff}
+#entrada{width:min(420px,calc(100vw - 32px));overflow:visible}#entrada p{margin:0 0 6px;color:var(--sub)}#entrada .nota{margin:12px 0 0;font-size:13px}#entrada .achados{top:calc(100% - 6px)}#entrada .erro{color:#ffb3c0}#fontes{max-height:88dvh;overflow:auto}#fontes .cheio{margin-top:10px}

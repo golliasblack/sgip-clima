@@ -1,3 +1,4 @@
+import { distKm } from "../calculos.js";
 // Leitura e validação de cada fonte pública. Funções puras, cobertas por testes.
 export const separar = (d) => { const h = d.hourly; if (!h?.time?.length) throw new Error("previsão sem horas"); return { t: h.time, temp: h.temperature_2m, chuva: h.precipitation, vento: h.wind_speed_10m, raj: h.wind_gusts_10m, cape: h.cape, cod: h.weather_code }; };
 /* Divergência entre ECMWF, GFS e ICON vira a incerteza do Monte Carlo */
@@ -28,4 +29,27 @@ export function ons(csv) {
   return L.slice(1).map((r) => ({ t: r[k.dt], sis: r[k.sis] || "", uf: r[k.uf] || "", ag: r[k.ag] || "", mw: n(r[k.mw]), min: k.min < 0 ? null : n(r[k.min]) })).filter((o) => o.t && o.mw > 0).sort((a, b) => b.t < a.t ? -1 : 1).slice(0, 30);
 }
 export function extremosDia(s) { const m = (v) => Math.max(...v.slice(0, 24).map((x) => x ?? 0)); return { raj: m(s.raj), chuva: m(s.chuva), cape: m(s.cape), cod: m(s.cod), temp: m(s.temp) }; }
-export const linhasDemo = (SE, L) => { const m = Object.fromEntries(SE.map((x) => [x[0], x])); return L.map(([a, b, kv, km, carga], i) => ({ id: "LT-00" + (i + 1), demo: true, nome: `LT ${m[a][1].replace(/^SE | \d+ kV$/g, "")} – ${m[b][1].replace(/^SE | \d+ kV$/g, "")}`, kv, km, carga, lat1: m[a][2], lon1: m[a][3], lat2: m[b][2], lon2: m[b][3] })); };
+
+/* ---------- rede do ONS (SINDAT) ---------- */
+const R4 = (x) => +x.toFixed(4);
+export function linhasONS(js, cc = false) {
+  const vistos = new Set(), hoje = Date.now();
+  return (js.features || []).map((f) => {
+    const a = f.attributes, tr = (f.geometry?.paths || []).filter((p) => p.length > 1); if (!tr.length || !(a.VN > 0)) return null; if (a.DTENTRADA && a.DTENTRADA > hoje) return null;
+    const g = tr.reduce((x, y) => y.length > x.length ? y : x).map(([x, y]) => [R4(y), R4(x)]), id = String(a.EQP_ID || a.OBJECTID).replace(/\s+/g, " ").trim(); if (vistos.has(id)) return null; vistos.add(id);
+    const geo = g.slice(1).reduce((s, p, i) => s + distKm(g[i], p), 0), km = a.EXT > 0 ? a.EXT : geo; if (!(km > .1)) return null;
+    const m = String(a.NOMELONGO || "").replace(/\s+/g, " ").trim(), o = { id, nome: m.replace(/^LT\s+[\d.,]+\s*kV\s*/i, "") || id, kv: a.VN, km: +km.toFixed(1), ag: String(a.AGE_NOME || "").trim(), g }; if (cc) o.cc = true;
+    if (a.R > 0) o.R = a.R; if (a.X > 0) o.X = a.X; if (a.S > 0) o.S = a.S; if (a.VAL_CAPACOPERLD > 0) o.amp = a.VAL_CAPACOPERLD; return o;
+  }).filter(Boolean);
+}
+/* Curva de carga horária real: média de cada hora nos últimos 14 dias publicados, dividida pelo pico */
+export function curvaONS(csv) {
+  const L = csv.trim().split(/\r?\n/).slice(1).map((r) => r.split(";")).filter((r) => /SUDESTE/i.test(r[1]) && +r[3] > 0).slice(-336); if (L.length < 168) throw new Error("curva incompleta");
+  const s = Array(24).fill(0), n = Array(24).fill(0); for (const r of L) { const h = +r[2].slice(11, 13); s[h] += +r[3]; n[h]++; } const m = s.map((x, i) => x / n[i]), p = Math.max(...m); if (m.some((x) => !(x > 0))) throw new Error("curva com horas vazias"); return { v: m.map((x) => +(x / p).toFixed(4)), ate: L.at(-1)[2].slice(0, 10) };
+}
+/* ---------- distribuidoras. Formato dos dados conforme o projeto Geowatch (Apache 2.0) ---------- */
+const brT = (s) => { const m = String(s).match(/(\d\d)\/(\d\d)\/(\d{4})\D+(\d\d):(\d\d)/); if (m) return Date.parse(`${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:00-03:00`); const t = Date.parse(/Z|[+-]\d\d:?\d\d$/.test(s) ? s : s + "-03:00"); return Number.isFinite(t) ? t : null; };
+const chao = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z]/g, "");
+export function enel(html, nome) { const m = html.match(/id="faltaEnergiaTableData"\s+value="([^"]+)"/); if (!m) throw new Error("Enel mudou o formato"); const d = JSON.parse(dec(m[1])), t = brT(d.Operacao.DataDaAtualizacao); return d.MapaClientes.map((c) => ({ id: +c.IdMunicipio, n: +c.ClientesSemLuz || 0, total: +c.ClientesTotais || 0, emp: "Enel " + nome, t })).filter((o) => o.id && o.total > 0); }
+export function cpfl(txt) { const d = JSON.parse(txt).dados[0], t = brT(d.ultimaAtualizacao); return d.cidades.map((c) => ({ id: +c.codIbge, n: c.bairros.reduce((s, b) => s + (+b.totalEmergencias || 0), 0), total: +c.quantidadeClientesAtivos || 0, emp: c.idDistribuidora === "RGE" ? "RGE" : "CPFL", t })).filter((o) => o.id && o.total > 0); }
+export function copel(txt, cidades, agora) { const ix = new Map(cidades.filter((c) => c[2] === "PR").map((c) => [chao(c[1]), c[0]])), g = new Map(); for (const e of JSON.parse(txt).ocorrencias) { const id = ix.get(chao(e.municipio)); if (!id || e.tipo_evento !== "INTERRUPCAO (Confirmado)" || e.eh_programada) continue; const o = g.get(id) || { id, n: 0, total: 0, emp: "Copel", t: agora }; o.n += +e.qtd_consumidores || 0; g.set(id, o); } return [...g.values()]; }

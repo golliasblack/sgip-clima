@@ -1,7 +1,7 @@
 name: Coletar dados e avisar
 on:
-  schedule: [{ cron: "17 * * * *" }]
-  push: { branches: [main], paths: ["robo/**", "calculos.js", "dados.js", "dados/cofre.json", ".github/workflows/coletar.yml"] }
+  schedule: [{ cron: "7,22,37,52 * * * *" }]
+  push: { branches: [main], paths: ["robo/**", "calculos.js", "dados.js", "dados/cofre.json", "cameras.json", ".github/workflows/coletar.yml"] }
   workflow_dispatch:
     inputs: { testar_aviso: { description: "Enviar mensagem de teste nos canais", type: boolean, default: false } }
 permissions: { contents: write, issues: write }
@@ -9,7 +9,7 @@ concurrency: coletar
 jobs:
   coletar:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,6 +29,7 @@ jobs:
           WHATSAPP_PHONE_ID: ${{ secrets.WHATSAPP_PHONE_ID }}
           WHATSAPP_PARA: ${{ secrets.WHATSAPP_PARA }}
           WHATSAPP_MODELO: ${{ secrets.WHATSAPP_MODELO }}
+          WINDY_KEY: ${{ secrets.WINDY_KEY }}
           NTFY_TOPICO: ${{ secrets.NTFY_TOPICO }}
           AVISAR_ISSUE: ${{ vars.AVISAR_ISSUE }}
           GITHUB_TOKEN: ${{ github.token }}

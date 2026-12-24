@@ -1,0 +1,3 @@
+SGIP Clima usa dados e formatos do projeto Geowatch (https://github.com/Tokens4Humanity/geowatch), Apache License 2.0:
+lista de municípios com coordenadas (cidades.json), lista de distribuidoras (distribuidoras.json) e o formato de leitura das páginas da Enel, CPFL e Copel (robo/fontes.mjs), modificados para este projeto.
+Licença: https://www.apache.org/licenses/LICENSE-2.0
