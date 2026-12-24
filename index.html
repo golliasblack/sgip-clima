@@ -27,17 +27,19 @@
   <main id="cidade"></main>
   <main id="rede" hidden></main>
   <main id="camadas" hidden>
-    <h2>Mancha no mapa</h2>
+    <h2>O que mostrar</h2>
     <div id="variaveis" role="radiogroup" aria-label="Variável no mapa"></div>
     <h2>Camadas</h2>
-    <label class="chave"><span><b>Previsão</b><small id="cPrevS">Muda com a hora escolhida</small></span><input id="cPrev" type="checkbox" role="switch" checked></label>
-    <label class="chave"><span><b>Linhas e subestações</b><small id="cRedeS">Rede do ONS</small></span><input id="cRede" type="checkbox" role="switch" checked></label>
+    <label class="chave"><span><b>Mancha da previsão</b><small id="cPrevS">Muda com a hora escolhida</small></span><input id="cPrev" type="checkbox" role="switch"></label>
+    <label class="chave"><span><b>Todas as linhas</b><small id="cRedeS">Rede do ONS</small></span><input id="cRede" type="checkbox" role="switch"></label>
+    <label class="chave"><span><b>Subestações</b><small id="cSeS">Aparecem ao aproximar o mapa</small></span><input id="cSe" type="checkbox" role="switch" checked></label>
     <label class="chave"><span><b>Clientes sem luz agora</b><small id="cFaltasS">Distribuidoras com dado aberto</small></span><input id="cFaltas" type="checkbox" role="switch" checked></label>
+    <label class="chave"><span><b>Raios na última hora</b><small id="cRaiosS">Satélite GOES-19</small></span><input id="cRaios" type="checkbox" role="switch"></label>
     <label class="chave"><span><b>Câmeras</b><small id="cCamS">Transmissões públicas</small></span><input id="cCam" type="checkbox" role="switch" checked></label>
     <label class="chave"><span><b>Alertas oficiais</b><small id="cAvisosS">Defesa Civil</small></span><input id="cAvisos" type="checkbox" role="switch"></label>
     <label class="chave"><span><b>Queimadas</b><small id="cFogoS">INPE, últimas 24 h</small></span><input id="cFogo" type="checkbox" role="switch"></label>
     <label class="chave"><span><b>Nuvens por satélite</b><small id="cNuvensS">GOES infravermelho, NASA</small></span><input id="cNuvens" type="checkbox" role="switch"></label>
-    <label class="chave"><span><b>Capitais</b><small id="cCapitaisS">Valor da previsão</small></span><input id="cCapitais" type="checkbox" role="switch" checked></label>
+    <label class="chave"><span><b>Temperaturas</b><small id="cCapitaisS">Capitais e estações de aeroporto</small></span><input id="cCapitais" type="checkbox" role="switch" checked></label>
   </main>
   <main id="perfil" hidden></main>
   <main id="detalhe" hidden></main>
@@ -58,19 +60,21 @@
     <p>Veja o risco de faltar energia na sua cidade, hora a hora.</p>
     <label>Seu nome (opcional)<input name="nome" autocomplete="given-name" maxlength="60"></label>
     <div class="procura"><label>Sua cidade<input name="cidade" type="text" autocomplete="off" placeholder="Digite o nome"></label><ul id="entradaR" class="achados" hidden></ul></div>
+    <label class="chave"><span><b>Lembrar neste aparelho</b><small>Desligue em computador compartilhado</small></span><input name="lembrar" type="checkbox" role="switch" checked></label>
     <button type="button" id="gps" class="leve">Usar minha localização</button>
     <p class="erro" role="alert"></p>
     <button class="cheio" type="submit">Começar</button>
     <button type="button" id="depois" class="leve larga">Ver o mapa do Brasil</button>
-    <p class="nota">Nome e cidade ficam só neste aparelho.</p>
+    <p class="nota">Nome e cidade ficam só neste navegador. Ninguém mais vê.</p>
   </form>
 </dialog>
 <dialog id="fontes">
   <h2>Fontes e limites</h2>
   <div id="estadoFontes"></div>
-  <p><b>Falta de energia por hora:</b> parte da média do Brasil em 2025 (ANEEL: 9,30 horas e 4,66 interrupções por consumidor no ano) e ajusta pelo clima previsto na hora. O modelo aprende com os clientes sem luz que Enel, CPFL e RGE publicam.</p>
+  <p><b>Falta de energia por hora:</b> árvores de decisão treinadas com milhões de interrupções registradas na ANEEL e o tempo previsto em cada hora. Partem da média do município e se corrigem com raios vistos por satélite e com os clientes sem luz que Enel, CPFL, RGE e Cemig publicam.</p>
   <p id="placar"></p>
-  <p><b>Resolução:</b> uma célula de cerca de 100 km. Não prevê defeito em transformador, poda ou manobra na sua rua.</p>
+  <p><b>Oscilação de tensão:</b> conta as faltas esperadas na média tensão da sua região e nas linhas do ONS que alcançam a sua subestação (método das posições de falta). É cálculo de engenharia com premissas; não há medição pública para conferir.</p>
+  <p><b>Resolução:</b> o clima vem em células de cerca de 100 km. Não prevê defeito em transformador, poda ou manobra na sua rua.</p>
   <p><b>Linhas:</b> traçado e parâmetros do ONS. A carga em cada linha não é pública, então a queda de tensão usa uma estimativa até você informar a sua.</p>
   <p><b>Mapas:</b> Esri, OpenStreetMap e NASA GIBS. Formato dos dados das distribuidoras conforme o projeto Geowatch (Apache 2.0).</p>
   <p class="nota">Uso informativo e não comercial. Em emergência, siga a Defesa Civil e a sua distribuidora.</p>

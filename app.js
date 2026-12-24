@@ -1,5 +1,6 @@
 import { CAPITAIS, REPO } from "./dados.js";
 import * as C from "./calculos.js";
+import * as A from "./agora.js";
 import { est, $, esc, n, avisar, coord, num } from "./base.js";
 import { telaMaster, aoMudar } from "./master.js";
 const API = "https://api.open-meteo.com/v1/forecast", VALIDADE = 15 * 60e3, HORAS = 48, FUSO = "America/Sao_Paulo", DADOS = `https://raw.githubusercontent.com/${REPO}/dados/`;
@@ -21,9 +22,12 @@ function ssi(ventoKmh, rajKmh, chuva, cape) {
   return 100 * (.30 * Math.max(v, .8 * r + .2 * v) + .20 * c(chuva / 80) + .15 * c(cape / 3000)) / .65;
 }
 
-const guardado = (k, p) => { try { return JSON.parse(localStorage.getItem(k)) ?? p; } catch { return p; } }, guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+/* Tudo do usuário fica só neste navegador. Sem "lembrar", vale até fechar a aba. Nada disso vai para o GitHub nem aparece para outra pessoa. */
+const naAba = () => { try { return sessionStorage.getItem("so:sgip") === "1"; } catch { return false; } }, onde = () => naAba() ? sessionStorage : localStorage;
+const guardado = (k, p) => { try { return JSON.parse(onde().getItem(k)) ?? p; } catch { return p; } }, guardar = (k, v) => { try { onde().setItem(k, JSON.stringify(v)); } catch {} };
+const MINHAS = ["perfil:sgip", "linhas:sgip", "cargas:sgip", "aviso:sgip", "so:sgip"], apagarTudo = () => { for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) if (MINHAS.includes(k) || k.startsWith("sgip:")) s.removeItem(k); };
 est.perfil = guardado("perfil:sgip", null); let minhas = guardado("linhas:sgip", []), cargas = guardado("cargas:sgip", {});
-let cidades = [], porId = new Map(), distrib = []; const pontos = CAPITAIS.map(([nome, uf, lat, lon]) => ({ nome, uf, lat, lon }));
+let cidades = [], porId = new Map(), base = null, MU = new Map(), vtcd = null, barraDe = new Map(); const pontos = CAPITAIS.map(([nome, uf, lat, lon]) => ({ nome, uf, lat, lon }));
 const chao = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), comoCidade = (c) => ({ id: c[0], nome: c[1], uf: c[2], lat: c[3], lon: c[4] });
 const maisPerto = (la, lo) => { let b = null, d = 1e9; for (const c of cidades) { const x = C.distKm([la, lo], [c[3], c[4]]); if (x < d) { d = x; b = c; } } return b && { ...comoCidade(b), km: d }; };
 const HORARIAS = "temperature_2m,precipitation,precipitation_probability,wind_speed_10m,wind_gusts_10m,cape,weather_code";
@@ -64,19 +68,22 @@ const baixar = async (f, min = 5) => { const r = await fetch(f.startsWith("http"
 let grade = null, fogoIx = null;
 async function carregar() {
   try {
-    const [pub, malha] = await Promise.all([baixar("publico.json"), baixar("malha.json")]); if (!malha.c?.length) throw new Error("sem malha");
-    const i0 = malha.t.indexOf(horaAtual()); if (i0 < 0) throw new Error("dados vencidos"); C.abrirMalha(malha); est.pub = pub; est.malha = malha; est.i0 = i0; if (pub.curva?.v) C.usarCurva(pub.curva.v);
-    est.faltas = new Map((pub.faltas || []).map((f) => [f[0], f])); fogoIx = C.indiceFogo(pub.fogo || []); grade = null; const idade = (Date.now() - pub.quando) / 36e5;
-    $("#atualizado").textContent = "Atualizado " + hm(pub.quando); avisar(idade > 3 ? `Os dados têm ${Math.round(idade)} horas. A coleta automática pode estar atrasada.` : "");
+    const pub = await baixar("publico.json"); if (est.pub?.quando === pub.quando && est.malha?.t.indexOf(horaAtual()) === est.i0) return idadeDados();
+    const [len, malha] = await Promise.all([baixar("lento.json"), baixar("malha.json")]); if (!malha.c?.length || !malha.fx) throw new Error("sem malha");
+    const i0 = malha.t.indexOf(horaAtual()); if (i0 < 0) throw new Error("dados vencidos"); C.abrirMalha(malha); est.pub = { ...len, ...pub, fontes: { ...len.fontes, ...pub.fontes } }; est.malha = malha; est.i0 = i0; if (len.curva?.v) C.usarCurva(len.curva.v);
+    est.faltas = new Map((pub.faltas || []).map((f) => [f[0], f])); fogoIx = C.indiceFogo(len.fogo || []); grade = null; idadeDados();
   } catch (e) { console.error(e); avisar(est.pub ? "Sem conexão. Mostrando os últimos dados." : "Não foi possível carregar os dados. Tente de novo em alguns minutos."); if (!est.pub) $("#atualizado").textContent = "Sem dados"; }
   est.pronto = true; calcularLinhas(); pintar(); telas(); notificar();
 }
-async function carregarRede() { try { est.rede = await baixar("rede.json", 360); est.rede.linhas.forEach((l) => { l.nome = nomeLinha(l.nome); }); est.rede.subestacoes.forEach((s) => { s[0] = nomeLinha(s[0]); }); } catch (e) { console.error(e); est.rede = { linhas: [], subestacoes: [], falhou: true }; } calcularLinhas(); desenharRede(); pintar(); telas(); }
+function idadeDados() { const m = (Date.now() - est.pub.quando) / 6e4; $("#atualizado").textContent = "Atualizado " + (m < 60 ? (m < 2 ? "agora" : `há ${Math.round(m)} min`) : hm(est.pub.quando)); avisar(m > 60 ? `Os dados têm ${m < 120 ? Math.round(m) + " minutos" : Math.round(m / 60) + " horas"}. O GitHub atrasou a coleta automática.` : ""); }
+async function carregarRede() { try { est.rede = await baixar("rede.json", 360); est.rede.linhas.forEach((l) => { l.nome = nomeLinha(l.nome); }); est.rede.subestacoes.forEach((s) => { s[0] = nomeLinha(s[0]); }); vtcd = await baixar("vtcd.json", 360).catch(() => null); barraDe = new Map(vtcd?.mun || []); } catch (e) { console.error(e); est.rede = { linhas: [], subestacoes: [], falhou: true }; } calcularLinhas(); desenharRede(); pintar(); telas(); }
 /* "TERMINAL RIO / RESENDE C 1 RJ" vira "Terminal Rio / Resende, circuito 1 (RJ)" */
 const nomeLinha = (t) => { const m = t.replace(/^CC \d+ kV /i, "").match(/^(.*?)(?:\s+C\s+(\w+))?(?:\s+([A-Z]{2}(?:\/[A-Z]{2})?))?$/), nome = m[1].toLowerCase().replace(/(^|[\s/.\-(])(\p{L})/gu, (_, x, y) => x + y.toUpperCase()).replace(/ (D[aeo]s?|E) /g, (x) => x.toLowerCase()); return nome + (m[2] ? ", circuito " + m[2] : "") + (m[3] ? ` (${m[3]})` : ""); };
 /* Série e risco por hora de um lugar */
 const serieDe = (la, lo) => est.malha && C.serieCelula(est.malha, la, lo, est.i0, HORAS);
-const riscoDe = (la, lo) => { const s = serieDe(la, lo); return s && C.preverCidade(s, est.pub?.modelo, HORAS); };
+const idDe = (p) => p.id ?? (p.perto ??= maisPerto(p.lat, p.lon))?.id, riscoDe = (p) => { const c = porId.get(idDe(p)), k = c && est.malha?.ix.get(C.chaveCelula(c[3], c[4])); return k == null ? null : A.preverMunicipio(MU.get(c[0]), k, est.malha, est.pub.modelo, est.i0, HORAS); };
+const sagDe = (p, h) => { const m = MU.get(idDe(p)), b = vtcd?.barras[barraDe.get(idDe(p))], off = todas.length - (est.rede?.linhas.length || 0); return m && h && A.afundamentos(m, h, b?.[4], (i) => todas[off + i]?.risco?.lam, est.pub.modelo.expNova); };
+const raiosPerto = (p, km = 40) => (est.pub?.raios?.g || []).reduce((s, x) => Math.abs(x[0] - p.lat) < .5 && Math.abs(x[1] - p.lon) < .6 && C.distKm([x[0], x[1]], [p.lat, p.lon]) <= km ? s + x[2] : s, 0);
 
 /* ---------- linhas ---------- */
 let todas = [], indice = new Map();
@@ -94,7 +101,7 @@ const VAZIO = { type: "FeatureCollection", features: [] }, tela = Object.assign(
 const raster = (tiles, attribution, maxzoom = 18) => ({ type: "raster", tiles, tileSize: 256, maxzoom, attribution }), ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
 const CX = [-75, -33.5, 6.5, -35], my = (la) => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)), latDe = (y) => (Math.atan(Math.exp(y)) * 360 / Math.PI) - 90;
 const largura = (a, b) => ["interpolate", ["linear"], ["zoom"], 3, a, 9, b], VISTA = { padding: { top: 64, bottom: 130, left: 20, right: 20 } };
-let mapa = null, mkCidade = null;
+let mapa = null, mkCidade = null, novoPonto = null;
 try {
   mapa = new maplibregl.Map({
     container: "mapa", center: [-52, -15], zoom: 3.6, minZoom: 2, maxZoom: 17, attributionControl: { compact: false },
@@ -104,7 +111,7 @@ try {
         rua: raster([ESRI + "World_Street_Map/MapServer/tile/{z}/{y}/{x}"], "Esri, HERE, Garmin, OpenStreetMap"),
         nuvens: raster(["https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_Band13_Clean_Infrared/default/default/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png"], "NASA GIBS", 6),
         previsao: { type: "canvas", canvas: tela, animate: false, coordinates: [[CX[0], CX[2]], [CX[1], CX[2]], [CX[1], CX[3]], [CX[0], CX[3]]] },
-        ...Object.fromEntries(["linhas", "se", "faltas", "avisos", "fogo", "cam"].map((k) => [k, { type: "geojson", data: VAZIO, ...(k === "linhas" ? { attribution: "Rede: ONS" } : {}) }]))
+        ...Object.fromEntries(["linhas", "se", "faltas", "avisos", "fogo", "cam", "raios"].map((k) => [k, { type: "geojson", data: VAZIO, ...(k === "linhas" ? { attribution: "Rede: ONS" } : {}) }]))
       },
       layers: [
         { id: "fundo", type: "background", paint: { "background-color": "#16233f" } },
@@ -113,18 +120,19 @@ try {
         { id: "nuvens", type: "raster", source: "nuvens", layout: { visibility: "none" }, paint: { "raster-opacity": .6 } }, { id: "nomes", type: "raster", source: "nomes" },
         { id: "avisosF", type: "fill", source: "avisos", paint: { "fill-color": "#c084fc", "fill-opacity": .18 } }, { id: "avisosL", type: "line", source: "avisos", paint: { "line-color": "#d8b4fe", "line-width": 1.5 } },
         { id: "fogo", type: "circle", source: "fogo", paint: { "circle-radius": largura(1.8, 6), "circle-color": "#ff6a2b", "circle-stroke-color": "#4a1500", "circle-stroke-width": .5 } },
+        { id: "raios", type: "circle", source: "raios", paint: { "circle-radius": largura(2, 6), "circle-color": "#ffe45c", "circle-opacity": .85, "circle-stroke-color": "#5a4300", "circle-stroke-width": .5 } },
         { id: "lt0", type: "line", source: "linhas", paint: { "line-color": "#0b0f1a", "line-width": largura(2, 6), "line-opacity": .7 } },
         { id: "lt", type: "line", source: "linhas", paint: { "line-color": ["match", ["coalesce", ["feature-state", "n"], 0], 1, NCOR[1][0], 2, NCOR[2][0], 3, NCOR[3][0], "#7fe0b0"], "line-width": largura(1, 3.5) } },
         { id: "ltS", type: "line", source: "linhas", filter: ["==", ["id"], -1], paint: { "line-color": "#fff", "line-width": largura(4, 7) } },
         { id: "ltC", type: "line", source: "linhas", paint: { "line-color": "#000", "line-opacity": 0, "line-width": largura(7, 16) } },
-        { id: "se", type: "circle", source: "se", minzoom: 5, paint: { "circle-radius": largura(1.5, 5), "circle-color": "#0d1529", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } },
-        { id: "faltas", type: "circle", source: "faltas", paint: { "circle-radius": ["interpolate", ["linear"], ["sqrt", ["get", "n"]], 1, 3, 30, 9, 150, 26], "circle-color": "#ff4d6d", "circle-opacity": .6, "circle-stroke-color": "#fff", "circle-stroke-width": 1 } },
-        { id: "cam", type: "circle", source: "cam", paint: { "circle-radius": largura(5, 9), "circle-color": "#fff", "circle-stroke-color": "#1f8fd0", "circle-stroke-width": 3 } }
+        { id: "se", type: "circle", source: "se", minzoom: 7.5, paint: { "circle-radius": largura(1.5, 5), "circle-color": "#0d1529", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 } },
+        { id: "faltas", type: "circle", source: "faltas", filter: [">=", ["get", "n"], ["step", ["zoom"], 2000, 5, 500, 7, 50, 8.5, 1]], paint: { "circle-radius": ["interpolate", ["linear"], ["sqrt", ["get", "n"]], 1, 3, 30, 9, 150, 26], "circle-color": "#ff4d6d", "circle-opacity": .6, "circle-stroke-color": "#fff", "circle-stroke-width": 1 } },
+        { id: "cam", type: "circle", source: "cam", minzoom: 6, paint: { "circle-radius": largura(5, 9), "circle-color": "#fff", "circle-stroke-color": "#1f8fd0", "circle-stroke-width": 3 } }
       ] }
   });
   mapa.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right"); mapa.addControl(new maplibregl.GeolocateControl({}), "top-right");
   mapa.fitBounds([[-74, -34], [-34, 5.5]], { ...VISTA, animate: false });
-  for (const p of pontos) { const b = document.createElement("button"); b.type = "button"; b.className = "pt"; b.innerHTML = "<i></i>"; b.onclick = (e) => { e.stopPropagation(); const c = maisPerto(p.lat, p.lon); abrirLugar(c && c.km < 30 ? c : p); }; p.el = b; new maplibregl.Marker({ element: b }).setLngLat([p.lon, p.lat]).addTo(mapa); }
+  const criarPonto = (p) => { const b = document.createElement("button"); b.type = "button"; b.className = "pt"; b.innerHTML = "<i></i>"; b.onclick = (e) => { e.stopPropagation(); const c = maisPerto(p.lat, p.lon); abrirLugar(c && c.km < 30 ? c : p); }; p.el = b; new maplibregl.Marker({ element: b }).setLngLat([p.lon, p.lat]).addTo(mapa); }; pontos.forEach(criarPonto); novoPonto = criarPonto;
   mapa.on("load", () => { desenharRede(); pintar(); pintarFontes(); marcarCidade(); }); mapa.on("zoomend", arrumar); mapa.on("resize", arrumar);
   const TOQUE = ["cam", "faltas", "se", "ltC", "avisosF"]; for (const k of TOQUE) { mapa.on("mouseenter", k, () => { mapa.getCanvas().style.cursor = "pointer"; }); mapa.on("mouseleave", k, () => { mapa.getCanvas().style.cursor = ""; }); }
   mapa.on("click", (e) => {
@@ -134,15 +142,28 @@ try {
   });
 } catch (e) { console.error(e); $("#mapa").textContent = "Este navegador não conseguiu abrir o mapa (WebGL). As listas ao lado continuam funcionando."; }
 /* Evita sobreposição entre as capitais */
+/* Estações de aeroporto (METAR): temperatura e rajada medidas */
+function estacoes() {
+  if (!novoPonto || !cidades.length) return; for (const p of pontos) p.med = null;
+  for (const [la, lo, t, raj, quando, nome] of est.pub?.estacoes || []) { let p = pontos.find((x) => C.distKm([x.lat, x.lon], [la, lo]) < 35); if (!p) { const c = maisPerto(la, lo); p = { nome: c?.nome || nome, uf: c?.uf, lat: la, lon: lo, extra: true }; pontos.push(p); novoPonto(p); } p.med = { t, raj, quando, nome }; }
+}
+const medido = (p) => est.h === 0 && est.v === "temp" && p.med && Date.now() - p.med.quando < 2 * 36e5 ? p.med : null;
 function arrumar() { if (!mapa) return; const ok = []; for (const p of pontos) { const a = mapa.project([p.lon, p.lat]), bate = ok.some((b) => Math.abs(a.x - b.x) < 46 && Math.abs(a.y - b.y) < 26); p.el.classList.toggle("mini", bate); if (!bate) ok.push(a); } }
 const por = (k, f) => mapa?.getSource?.(k)?.setData({ type: "FeatureCollection", features: f }), geo = (type, coordinates, properties, id) => ({ type: "Feature", id, properties, geometry: { type, coordinates } });
 function desenharRede() { if (!mapa?.getSource?.("linhas")) return; mapa.removeFeatureState({ source: "linhas" }); todas.forEach((l) => { l.pint = 0; }); por("linhas", todas.map((l) => geo("LineString", l.g.map((q) => [q[1], q[0]]), {}, l.i))); por("se", (est.rede?.subestacoes || []).map((s, i) => geo("Point", [s[2], s[1]], { i }))); }
+/* Linhas no mapa: nenhuma por padrão; só as do lugar escolhido, ou todas se a camada for ligada */
+let mostra = new Set();
+function filtrarLinhas() { if (!mapa?.getLayer?.("lt")) return; const f = $("#cRede").checked ? null : ["in", ["id"], ["literal", [...mostra]]]; for (const k of ["lt0", "lt", "ltC"]) mapa.setFilter(k, f); }
+function botaoLinhas(D, ls) {
+  const b = D.querySelector("[data-linhas]"); if (!b) return; const ids = ls.map((l) => l.i), on = () => ids.length && ids.every((i) => mostra.has(i)), txt = () => { b.textContent = on() ? "Ocultar linhas do mapa" : `Mostrar ${ids.length === 1 ? "a linha" : `as ${ids.length} linhas`} no mapa`; b.setAttribute("aria-pressed", on()); };
+  b.onclick = () => { mostra = on() ? new Set() : new Set(ids); filtrarLinhas(); txt(); if (mostra.size && mapa) { const q = ls.flatMap((l) => l.g).filter((x) => Math.abs(x[0] - D.centro?.[0]) < 1.2 && Math.abs(x[1] - D.centro?.[1]) < 1.2); if (q.length) mapa.fitBounds([[Math.min(...q.map((x) => x[1])), Math.min(...q.map((x) => x[0]))], [Math.max(...q.map((x) => x[1])), Math.max(...q.map((x) => x[0]))]], { padding: { top: 70, bottom: 150, left: 50, right: 50 }, maxZoom: 11 }); } }; txt();
+}
 function marcarCidade() { mkCidade?.remove(); const c = minhaCidade(); if (!mapa || !c) return; const e = document.createElement("div"); e.className = "casa"; e.textContent = c.nome; mkCidade = new maplibregl.Marker({ element: e, anchor: "bottom" }).setLngLat([c.lon, c.lat]).addTo(mapa); }
 
 /* Mancha da previsão: interpola a malha de 1 grau e pinta por classe */
 function valores(v) {
   if (!est.malha) return null; grade ??= {}; if (grade[v]) return grade[v]; const m = est.malha;
-  return grade[v] = m.c.map(([la, lo]) => { const s = C.serieCelula(m, la, lo, est.i0, HORAS); return v === "falta" ? C.preverCidade(s, est.pub?.modelo, HORAS).map((h) => h.vezes) : v === "sev" ? s.t.map((_, i) => ssi(s.vento[i], s.raj[i], s.chuva[i], s.cape[i])) : s[v]; });
+  return grade[v] = m.c.map(([la, lo]) => { const s = C.serieCelula(m, la, lo, est.i0, HORAS); return v === "falta" ? m.fx[m.ix.get(la + "_" + lo)].slice(est.i0, est.i0 + HORAS).map((x) => x / 100) : v === "sev" ? s.t.map((_, i) => ssi(s.vento[i], s.raj[i], s.chuva[i], s.cape[i])) : s[v]; });
 }
 function pintarMancha() {
   const V = valores(est.v), x = tela.getContext("2d"), W = tela.width, H = tela.height, im = x.createImageData(W, H), liga = $("#cPrev").checked; if (V && liga) {
@@ -157,17 +178,17 @@ function rotulo(h) {
 }
 function pintar() {
   const V = VARS[est.v], vs = valores(est.v), m = est.malha; $("#hora").textContent = rotulo(est.h); $("#legenda").innerHTML = V.faixas.map((f) => `<span style="background:${f[1]};color:${f[2]}">${f[3]}</span>`).join(""); $("#legenda").title = V.nome + " (" + V.un + ")"; pintarMancha();
-  for (const p of pontos) if (p.el) { const i = m?.ix.get(C.chaveCelula(p.lat, p.lon)), x = i == null ? null : vs?.[i][est.h], c = cor(est.v, x), e = p.el.firstChild; e.style.background = c[1]; e.style.color = c[2]; e.textContent = n(x, V.d) + ({ temp: "°", sev: "%", falta: "×" }[est.v] || ""); p.el.title = p.nome; p.el.setAttribute("aria-label", `${p.nome}: ${n(x, V.d)} ${V.un}`); p.el.style.display = $("#cCapitais").checked ? "" : "none"; }
+  for (const p of pontos) if (p.el) { const i = m?.ix.get(C.chaveCelula(p.lat, p.lon)), md = medido(p), x = md ? md.t : i == null ? null : vs?.[i][est.h], c = cor(est.v, x), e = p.el.firstChild; e.style.background = c[1]; e.style.color = c[2]; e.textContent = n(x, V.d) + ({ temp: "°", sev: "%", falta: "×" }[est.v] || ""); p.el.title = p.nome + (md ? `: ${n(md.t)} °C medidos ${hm(md.quando)}` : ""); p.el.setAttribute("aria-label", `${p.nome}: ${n(x, V.d)} ${V.un}${md ? ", medido" : ", previsto"}`); p.el.style.display = $("#cCapitais").checked ? "" : "none"; }
   arrumar(); if (!mapa?.getSource?.("linhas")) return; const ver = (id, on) => (Array.isArray(id) ? id : [id]).forEach((k) => mapa.setLayoutProperty(k, "visibility", on ? "visible" : "none"));
-  ver(["lt0", "lt", "ltS", "ltC", "se"], $("#cRede").checked); if ($("#cRede").checked) for (const l of todas) { const v = nivelHora(l, est.h); if (v !== l.pint) { mapa.setFeatureState({ source: "linhas", id: l.i }, { n: v }); l.pint = v; } }
-  ver("nuvens", $("#cNuvens").checked); ver("faltas", $("#cFaltas").checked); ver(["avisosF", "avisosL"], $("#cAvisos").checked); ver("fogo", $("#cFogo").checked); ver("cam", $("#cCam").checked);
+  filtrarLinhas(); ver("se", $("#cSe").checked); for (const l of todas) { const v = nivelHora(l, est.h); if (v !== l.pint) { mapa.setFeatureState({ source: "linhas", id: l.i }, { n: v }); l.pint = v; } }
+  ver("nuvens", $("#cNuvens").checked); ver("faltas", $("#cFaltas").checked); ver(["avisosF", "avisosL"], $("#cAvisos").checked); ver("fogo", $("#cFogo").checked); ver("cam", $("#cCam").checked); ver("raios", $("#cRaios").checked);
 }
 let desenhado = null;
-function pintarFontes() {
+function pintarFontes() { const np = pontos.length; estacoes(); if (np !== pontos.length || !pintarFontes.t) { pintarFontes.t = 1; pintar(); }
   const p = est.pub; if (!p || !mapa?.getSource?.("linhas") || !porId.size) return; const cams = cameras(), chave = p.quando + "|" + cams.length; if (desenhado === chave) return; desenhado = chave;
   por("faltas", p.faltas.filter((f) => f[1] > 0 && porId.has(f[0])).map((f) => { const c = porId.get(f[0]); return geo("Point", [c[4], c[3]], { id: f[0], n: f[1] }); })); por("fogo", p.fogo.map((f) => geo("Point", [f[1], f[0]], {}))); por("cam", cams.map((x, i) => geo("Point", [x.lon, x.lat], { i })));
   por("avisos", p.avisos.map((x) => geo("MultiPolygon", x.pol.map((q) => [[...q, q[0]].map((z) => [z[1], z[0]])]), { id: x.id })));
-  $("#cAvisosS").textContent = `Defesa Civil: ${p.avisos.length} em vigor`; $("#cFogoS").textContent = `INPE: ${n(p.fogo.length)} focos em 24 h`; $("#cCamS").textContent = `${cams.length} públicas`; $("#cFaltasS").textContent = `${n(p.faltas.reduce((s, f) => s + f[1], 0))} clientes (Enel, CPFL, RGE, Copel)`; if (est.rede?.linhas.length) $("#cRedeS").textContent = `ONS: ${n(est.rede.linhas.length)} linhas do Brasil`;
+  por("raios", (p.raios?.g || []).map((x) => geo("Point", [x[1], x[0]], {}))); $("#cRaiosS").textContent = p.raios?.g ? `Satélite: ${n(p.raios.g.reduce((s, x) => s + x[2], 0))} na última hora` : "Satélite sem dado agora"; $("#cAvisosS").textContent = `Defesa Civil: ${p.avisos.length} em vigor`; $("#cFogoS").textContent = `INPE: ${n(p.fogo.length)} focos em 24 h`; $("#cCamS").textContent = `${cams.length} públicas`; $("#cFaltasS").textContent = `${n(p.faltas.reduce((s, f) => s + f[1], 0))} clientes (Enel, CPFL, RGE, Copel, Cemig)`; if (est.rede?.linhas.length) $("#cRedeS").textContent = `ONS: ${n(est.rede.linhas.length)} linhas, em todo o mapa`;
 }
 const cameras = () => [...(est.pub?.cameras || []), ...(est.cofre?.cameras || []).map((c) => ({ ...c, link: c.url, img: /\.(jpe?g|png|webp|gif|cgi)(\?|$)/i.test(c.url) ? c.url : null, fonte: "Cofre" }))];
 
@@ -185,25 +206,28 @@ let pedido = 0;
 const minhaCidade = () => { const c = est.perfil && porId.get(est.perfil.id); return c ? comoCidade(c) : null; };
 const quandoH = (t) => (t.slice(0, 10) === horaAtual().slice(0, 10) ? "hoje às " : "amanhã às ") + t.slice(11, 13) + "h", diaH = (t) => { const d = Math.round((Date.parse(t.slice(0, 10)) - Date.parse(horaAtual().slice(0, 10))) / 864e5); return d <= 1 ? quandoH(t) : rotuloDe(t); };
 function blocoRisco(p) {
-  const h = riscoDe(p.lat, p.lon); if (!h?.length) return est.pronto ? "<p class='dica'>Sem previsão de rede para este ponto.</p>" : "<p class='dica'>Carregando previsão da rede…</p>";
-  const pico = h.reduce((a, x) => x.vezes > a.vezes ? x : a), nv = pico.nivel, dia = 1 - Math.exp(-C.FEC / 8760 * h.slice(0, 24).reduce((s, x) => s + x.vezes, 0)), f = est.faltas?.get(p.id ?? p.perto?.id), beta = est.pub.modelo?.beta || C.BETA_CID, peso = pico.x.map((v, i) => [C.FATORES[i], v * beta[i]]).filter((x) => x[1] > .05).sort((a, b) => b[1] - a[1]);
-  return `<div class="sev" style="background:${NCOR[nv][0]};color:${NCOR[nv][1]}"><b>${["Risco normal de faltar energia", "Atenção: risco maior de faltar energia", "Risco alto de faltar energia", "Risco crítico de faltar energia"][nv]}</b><small>${pico.vezes < 1.5 ? "Nenhuma hora fora do comum nas próximas 48 horas." : `Pico ${diaH(pico.t)}: ${n(pico.vezes, 1)} vezes uma hora comum${peso.length ? ", por causa de " + peso.slice(0, 2).map((x) => x[0].replace(/ \(.*/, "").toLowerCase()).join(" e ") : ""}.`}</small></div>
-    ${grafico("Sem luz, hora a hora", "por 10 mil clientes", h.map((x) => x.sem10mil), 0, "", true, h.map((x) => cor("falta", x.vezes)[1]))}
-    <dl><div><dt>Agora, medido</dt><dd>${f ? (f[2] ? `${n(f[1])} de ${n(f[2])}` : n(f[1])) : "Sem dado aberto"}<small>${f ? `clientes sem luz${f[2] ? `, ${n(1e4 * f[1] / f[2], 1)} por 10 mil` : ""}. ${esc(f[3])}` : "desta distribuidora"}</small></dd></div><div><dt>Agora, previsto</dt><dd>${n(h[0].sem10mil)} por 10 mil<small>clientes sem luz</small></dd></div><div><dt>Faltar na sua casa em 24 h</dt><dd>${pc(dia, 1)}</dd></div><div><dt>Próxima hora</dt><dd>${C.NIVEIS[h[1]?.nivel ?? 0]}</dd></div></dl>
-    <details><summary>Ver todas as horas</summary><table class="tab horas"><thead><tr><th>Hora</th><th>Nível</th><th>Sem luz em 10 mil</th><th>Rajada</th><th>Chuva</th></tr></thead><tbody>${h.map((x, i) => { const s = serieDe(p.lat, p.lon); return `<tr><td>${rotuloDe(x.t)}</td><td><i style="background:${cor("falta", x.vezes)[1]}"></i>${C.NIVEIS[x.nivel]}</td><td>${n(x.sem10mil)}</td><td>${n(s.raj[i])}</td><td>${n(s.chuva[i], 1)}</td></tr>`; }).join("")}</tbody></table></details>`;
+  const h = riscoDe(p), mu = MU.get(idDe(p)); if (!h?.length) return est.pronto ? "<p class='dica'>Sem previsão de rede para este ponto.</p>" : "<p class='dica'>Carregando previsão da rede…</p>";
+  const pico = h.reduce((a, x) => x.vezes > a.vezes ? x : a), nv = pico.nivel, dia = 1 - h.slice(0, 24).reduce((s, x) => s * (1 - x.pNova), 1), f = est.faltas?.get(idDe(p)), sg = sagDe(p, h), s24 = sg && 1 - Math.exp(-sg.slice(0, 24).reduce((s, x) => s + x.leve, 0)), g24 = sg && 1 - Math.exp(-sg.slice(0, 24).reduce((s, x) => s + x.grave, 0)), ra = raiosPerto(p), s0 = serieDe(p.lat, p.lon), ip = h.indexOf(pico), porque = !s0 ? [] : [[Math.max(...s0.raj.slice(Math.max(0, ip - 3), ip + 1)) >= 45, "rajadas"], [s0.cod.slice(Math.max(0, ip - 3), ip + 1).some((c) => c >= 95), "trovoadas"], [s0.chuva.slice(Math.max(0, ip - 3), ip + 1).reduce((x, y) => x + (y || 0), 0) >= 10, "chuva forte"]].filter((x) => x[0]).map((x) => x[1]), e = mu && base.empresas[mu[5]];
+  return `<div class="sev" style="background:${NCOR[nv][0]};color:${NCOR[nv][1]}"><b>${["Risco normal de faltar energia", "Atenção: risco maior de faltar energia", "Risco alto de faltar energia", "Risco crítico de faltar energia"][nv]}</b><small>${pico.vezes < 1.5 ? "Nenhuma hora fora do comum nas próximas 48 horas." : `Pico ${diaH(pico.t)}: ${n(pico.vezes, 1)} vezes o comum daqui${porque.length ? ", com " + porque.join(" e ") : ""}.`}</small></div>
+    ${ra ? `<p class="alerta">${n(ra)} raios a até 40 km na última hora, vistos por satélite.</p>` : ""}
+    ${grafico("Clientes sem luz, hora a hora", "por 10 mil", h.map((x) => x.sem10mil), 0, "", true, h.map((x) => cor("falta", x.vezes)[1]))}
+    <dl><div><dt>Agora, medido</dt><dd>${f ? (f[2] ? `${n(f[1])} de ${n(f[2])}` : n(f[1])) : "Sem dado aberto"}<small>${f ? `clientes sem luz${f[2] ? `, ${n(1e4 * f[1] / f[2], 1)} por 10 mil` : ""}` : "ao vivo desta distribuidora"}</small></dd></div><div><dt>Próxima hora, previsto</dt><dd>${n((h[1] || h[0]).sem10mil)} por 10 mil<small>faixa provável: ${n((h[1] || h[0]).p10)} a ${n((h[1] || h[0]).p90)}</small></dd></div><div><dt>Faltar na sua casa em 24 h</dt><dd>${pc(dia, 1)}</dd></div>${sg ? `<div><dt>Oscilação de tensão em 24 h</dt><dd>${pc(s24, 0)}<small>forte, que desliga máquinas: ${pc(g24, 0)}</small></dd></div>` : ""}</dl>
+    ${sg ? grafico("Chance de oscilação, hora a hora", "%", sg.map((x) => 100 * x.p), 1, "#ffab4d", true) : ""}
+    <details><summary>Ver todas as horas</summary><table class="tab horas"><thead><tr><th>Hora</th><th>Nível</th><th>Sem luz em 10 mil</th><th>Oscila&shy;ção</th><th>Rajada</th><th>Chuva</th></tr></thead><tbody>${h.map((x, i) => `<tr><td>${rotuloDe(x.t)}</td><td><i style="background:${cor("falta", x.vezes)[1]}"></i>${C.NIVEIS[x.nivel]}</td><td>${n(x.sem10mil)}</td><td>${sg ? pc(sg[i].p, 0) : "–"}</td><td>${n(s0?.raj[i])}</td><td>${n(s0?.chuva[i], 1)}</td></tr>`).join("")}</tbody></table></details>
+    ${mu ? `<details><summary>Histórico de ${esc(porId.get(mu[0])[1])}</summary><dl><div><dt>Sem luz por ano</dt><dd>${n(mu[1] * 8.76e-3, 1)} h<small>Brasil: ${n(base.brasil * 8.76e-3, 1)} h</small></dd></div><div><dt>Interrupções por ano</dt><dd>${n(mu[2], 1)}<small>por cliente</small></dd></div></dl>${mu[6].length ? `<p class="dica">Causas que mais pesam: ${mu[6].map(([c, q]) => `${base.causas[c].toLowerCase()} (${q}%)`).join(", ")}.</p>` : ""}<p class="dica">Registros da ANEEL, novembro de 2025 a outubro de 2026.</p></details>` : ""}
+    ${e ? `<p class="dica">Distribuidora: <b>${esc(e[0])}</b>${e[1] ? `. <a target="_blank" rel="noopener" href="${esc(e[1])}">Ver faltas de energia no site dela</a>` : ""}</p>` : ""}`;
 }
 const itemLinha = (l, extra = "") => `<li><button type="button" data-l="${esc(l.id)}"><span><b>${esc(l.nome)}</b><small>${kv(l)}, ${n(l.km)} km${extra}${l.risco ? `. Falha em 24 h: ${pc(l.risco.p24)}` : ""}</small></span>${l.nivel == null ? "" : `<span class="selo" style="flex:none;background:${NCOR[l.nivel][0]};color:${NCOR[l.nivel][1]}">${C.NIVEIS[l.nivel]}</span>`}</button></li>`;
 const linhasPerto = (p, km = 60) => todas.map((l) => [l, distLinha(l, p)]).filter((x) => x[1] <= km).sort((a, b) => (b[0].nivel ?? 0) - (a[0].nivel ?? 0) || a[1] - b[1]);
 async function desenharLugar(D, p, meu, inicio) {
-  const ehMinha = p.id && p.id === est.perfil?.id, perto = linhasPerto(p), cams = cameras().map((c, i) => [c, i, C.distKm([c.lat, c.lon], [p.lat, p.lon])]).filter((x) => x[2] < 80).sort((a, b) => a[2] - b[2]).slice(0, 4), uf = p.uf, ds = distrib.filter((d) => d[1].includes(uf)), txt = `Risco de falta de energia em ${p.nome}, hora a hora`, link = location.origin + location.pathname + (p.id ? "?cidade=" + p.id : "");
+  const ehMinha = p.id && p.id === est.perfil?.id, perto = linhasPerto(p), cams = cameras().map((c, i) => [c, i, C.distKm([c.lat, c.lon], [p.lat, p.lon])]).filter((x) => x[2] < 80).sort((a, b) => a[2] - b[2]).slice(0, 4), uf = p.uf, txt = `Risco de falta de energia em ${p.nome}, hora a hora`, link = location.origin + location.pathname + (p.id ? "?cidade=" + p.id : "");
   D.innerHTML = `${inicio ? "" : '<button class="voltar" type="button">← Voltar</button>'}<div class="dt"><div class="topo"><div><h2>${esc(p.nome)}</h2><p>${esc(uf ? NOMEUF[uf] || uf : `${n(p.lat, 2)}, ${n(p.lon, 2)}`)}</p></div>${inicio ? '<button type="button" class="leve" data-trocar>Trocar cidade</button>' : p.id && !ehMinha ? '<button type="button" class="leve" data-minha>Usar como minha cidade</button>' : ""}</div>
     ${blocoRisco(p)}<div data-tempo><p class="dica">Carregando o tempo…</p></div>
-    <h2 class="h">Linhas de transmissão a até 60 km</h2>${perto.length ? `<ol class="lista">${perto.slice(0, 6).map(([l, d]) => itemLinha(l, `, a ${n(d)} km`)).join("")}</ol>${perto.length > 6 ? `<p class="dica">E mais ${perto.length - 6}. Veja todas na aba Linhas.</p>` : ""}` : `<p class="dica">${est.rede ? "Nenhuma linha da rede básica." : "Carregando a rede do ONS…"}</p>`}
+    <h2 class="h">Linhas de transmissão a até 60 km</h2>${perto.length ? `<button type="button" class="leve larga" data-linhas></button><ol class="lista">${perto.slice(0, 6).map(([l, d]) => itemLinha(l, `, a ${n(d)} km`)).join("")}</ol>${perto.length > 6 ? `<p class="dica">E mais ${perto.length - 6}. Veja todas na aba Linhas.</p>` : ""}` : `<p class="dica">${est.rede ? "Nenhuma linha da rede básica." : "Carregando a rede do ONS…"}</p>`}
     ${cams.length ? `<h2 class="h">Câmeras perto</h2><ol class="lista">${cams.map(([c, i, d]) => `<li><button type="button" data-c="${i}"><span><b>${esc(c.nome)}</b><small>${esc(c.fonte)}, a ${n(d)} km</small></span></button></li>`).join("")}</ol>` : ""}
     <h2 class="h">Ver no Google</h2><div class="botoes"><a target="_blank" rel="noopener" href="https://www.google.com/maps/@${p.lat},${p.lon},13z">Google Maps</a><a target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lon}">Street View</a><a target="_blank" rel="noopener" href="https://www.google.com/maps/@${p.lat},${p.lon},13z/data=!5m1!1e1">Trânsito</a></div>
-    ${ds.length ? `<details><summary>Distribuidoras em ${esc(uf)}</summary><ul class="itens">${ds.map((d) => `<li><span><b>${esc(d[0])}</b></span><a target="_blank" rel="noopener" href="${esc(d[2])}">Abrir site</a></li>`).join("")}</ul></details>` : ""}
     <h2 class="h">Compartilhar</h2><div class="botoes"><a target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(txt + ": " + link)}">WhatsApp</a><a target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(txt)}">Telegram</a></div></div>`;
-  const h = riscoDe(p.lat, p.lon); if (h) ligar(D, h); const T = D.querySelector("[data-tempo]");
+  const h = riscoDe(p); if (h) ligar(D, h); D.centro = [p.lat, p.lon]; botaoLinhas(D, perto.map((x) => x[0])); const T = D.querySelector("[data-tempo]");
   D.querySelector("[data-trocar]")?.addEventListener("click", () => boasVindas()); D.querySelector("[data-minha]")?.addEventListener("click", () => { salvarPerfil({ ...est.perfil, id: p.id }); irAba("cidade"); });
   try {
     const { d, velho, t } = await pedir(url(p.lat, p.lon)); if (!T.isConnected || meu !== undefined && meu !== pedido) return; const s = serie(d), w = tempo(s.cod[0]), dd = d.daily, dia = (x, i) => i === 0 ? "Hoje" : new Date(x + "T12:00Z").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", timeZone: "UTC" });
@@ -214,10 +238,10 @@ async function desenharLugar(D, p, meu, inicio) {
 const NOMEUF = { AC: "Acre", AL: "Alagoas", AP: "Amapá", AM: "Amazonas", BA: "Bahia", CE: "Ceará", DF: "Distrito Federal", ES: "Espírito Santo", GO: "Goiás", MA: "Maranhão", MT: "Mato Grosso", MS: "Mato Grosso do Sul", MG: "Minas Gerais", PA: "Pará", PB: "Paraíba", PR: "Paraná", PE: "Pernambuco", PI: "Piauí", RJ: "Rio de Janeiro", RN: "Rio Grande do Norte", RS: "Rio Grande do Sul", RO: "Rondônia", RR: "Roraima", SC: "Santa Catarina", SP: "São Paulo", SE: "Sergipe", TO: "Tocantins" };
 const detalhe = () => { pedido++; mostrar("detalhe"); $("#detalhe").scrollTop = 0; if (innerWidth <= 760) $("#painel").scrollIntoView({ behavior: "smooth" }); return $("#detalhe"); };
 let lugar = null;
-function abrirLugar(p, z) { const D = detalhe(); if (z && mapa) mapa.flyTo({ center: [p.lon, p.lat], zoom: Math.max(mapa.getZoom(), z) }); desenharLugar(D, p, pedido); lugar = est.malha && est.rede ? null : { p, pedido }; }
+function abrirLugar(p, z) { const D = detalhe(); if (mostra.size) { mostra = new Set(); filtrarLinhas(); } if (z && mapa) mapa.flyTo({ center: [p.lon, p.lat], zoom: Math.max(mapa.getZoom(), z) }); desenharLugar(D, p, pedido); lugar = est.malha && est.rede ? null : { p, pedido }; }
 function telaCidade() {
   const c = minhaCidade(); if (c) return desenharLugar($("#cidade"), c, undefined, true);
-  const top = est.malha && pontos.map((p) => { const h = riscoDe(p.lat, p.lon); return h && { p, x: h.slice(0, 24).reduce((a, b) => b.vezes > a.vezes ? b : a) }; }).filter(Boolean).sort((a, b) => b.x.vezes - a.x.vezes).slice(0, 8);
+  const top = est.malha && pontos.map((p) => { const h = riscoDe(p); return h && { p, x: h.slice(0, 24).reduce((a, b) => b.vezes > a.vezes ? b : a) }; }).filter(Boolean).sort((a, b) => b.x.vezes - a.x.vezes).slice(0, 8);
   $("#cidade").innerHTML = `<h2>Escolha a sua cidade</h2><p class="dica">Você vê o risco de faltar energia a cada hora, o tempo e as linhas por perto.</p><button type="button" class="cheio" data-trocar>Escolher cidade</button>${top ? `<h2>Capitais com maior risco em 24 h</h2><ol class="lista">${top.map(({ p, x }) => `<li><button type="button" data-cap="${pontos.indexOf(p)}"><span><b>${esc(p.nome)}</b><small>Pico ${diaH(x.t)}</small></span><span class="selo" style="flex:none;background:${cor("falta", x.vezes)[1]};color:${cor("falta", x.vezes)[2]}">${n(x.vezes, 1)}×</span></button></li>`).join("")}</ol>` : ""}`;
   $("#cidade [data-trocar]").onclick = () => boasVindas();
 }
@@ -253,7 +277,7 @@ function telaRede() {
 }
 function refazer() { guardar("linhas:sgip", minhas); desenhado = null; calcularLinhas(); desenharRede(); pintar(); pintarFontes(); telaRede(); }
 function abrirLinha(id, voar) {
-  const l = indice.get(String(id)); if (!l) return; const D = detalhe(), meu = pedido; if (mapa?.getLayer?.("ltS")) mapa.setFilter("ltS", ["==", ["id"], l.i]);
+  const l = indice.get(String(id)); if (!l) return; const D = detalhe(), meu = pedido; if (mapa?.getLayer?.("ltS")) mapa.setFilter("ltS", ["==", ["id"], l.i]); if (!mostra.has(l.i)) { mostra = new Set([l.i]); filtrarLinhas(); }
   if (voar && mapa) { const y = l.g.map((q) => q[0]), x = l.g.map((q) => q[1]); mapa.fitBounds([[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]], { padding: { top: 90, bottom: 150, left: 70, right: 70 }, maxZoom: 11 }); }
   const q = { ...l, ...C.doONS(l) }, estim = !l.grupo && !cargas[l.id]; if (!l.grupo) q.carga = l.cc ? 0 : cargas[l.id] || C.cargaEstimada(q); q.s = undefined;
   const topo = `<button class="voltar" type="button">← Voltar</button><div class="dt"><h2>${esc(l.nome)}</h2><p>${kv(l)}, ${n(l.km, l.km < 10 ? 1 : 0)} km${l.ag ? ", " + esc(l.ag) : ""}${l.cc ? " (corrente contínua)" : ""}</p>`, meio = C.amostrar(l.g, 12), pm = meio[Math.floor(meio.length / 2)], s = serieDe(...pm) || serieDe(...meio[0]);
@@ -277,7 +301,7 @@ function abrirLinha(id, voar) {
 }
 function baixarArquivo(nome, txt, tipo) { const u = URL.createObjectURL(new Blob([txt], { type: tipo })), a = document.createElement("a"); a.href = u; a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); }
 function abrirAviso(id) { const x = est.pub.avisos.find((v) => v.id === id); if (!x) return; detalhe().innerHTML = `<button class="voltar" type="button">← Voltar</button><div class="dt"><h2>${esc(x.nome)}</h2><p>${esc(x.area)}</p><p class="txt">${esc(x.texto)}</p><p>Vale até ${hm(x.fim)}. Fonte: ${esc(x.orgao)}.</p></div>`; }
-function abrirSE(i) { const s = est.rede.subestacoes[i], p = { lat: s[1], lon: s[2] }, v = todas.filter((l) => [l.g[0], l.g.at(-1)].some((q) => C.distKm(q, [s[1], s[2]]) < 1.5)), D = detalhe(); D.innerHTML = `<button class="voltar" type="button">← Voltar</button><div class="dt"><h2>SE ${esc(s[0])}</h2><p>Subestação, cadastro do ONS</p>${blocoRisco({ ...p, perto: maisPerto(p.lat, p.lon) })}<h2 class="h">Linhas ligadas a ela</h2>${v.length ? `<ol class="lista">${v.map((l) => itemLinha(l)).join("")}</ol>` : "<p class='dica'>Nenhuma linha da rede básica termina aqui.</p>"}<div class="botoes"><a target="_blank" rel="noopener" href="https://www.google.com/maps/@${s[1]},${s[2]},17z/data=!3m1!1e3">Google Maps</a></div></div>`; const h = riscoDe(p.lat, p.lon); if (h) ligar(D, h); }
+function abrirSE(i) { const s = est.rede.subestacoes[i], p = { lat: s[1], lon: s[2] }, v = todas.filter((l) => [l.g[0], l.g.at(-1)].some((q) => C.distKm(q, [s[1], s[2]]) < 1.5)), D = detalhe(); if (mostra.size) { mostra = new Set(); filtrarLinhas(); } D.innerHTML = `<button class="voltar" type="button">← Voltar</button><div class="dt"><h2>SE ${esc(s[0])}</h2><p>Subestação, cadastro do ONS</p>${blocoRisco(p)}<h2 class="h">Linhas ligadas a ela</h2>${v.length ? `<button type="button" class="leve larga" data-linhas></button><ol class="lista">${v.map((l) => itemLinha(l)).join("")}</ol>` : "<p class='dica'>Nenhuma linha da rede básica termina aqui.</p>"}<div class="botoes"><a target="_blank" rel="noopener" href="https://www.google.com/maps/@${s[1]},${s[2]},17z/data=!3m1!1e3">Google Maps</a></div></div>`; const h = riscoDe(p); if (h) ligar(D, h); D.centro = [s[1], s[2]]; botaoLinhas(D, v); }
 function abrirCamera(i) {
   const x = cameras()[i]; if (!x) return; const D = detalhe(), meu = pedido, src = x.yt ? "https://www.youtube-nocookie.com/embed/" + encodeURIComponent(x.yt) : x.canal ? "https://www.youtube-nocookie.com/embed/live_stream?channel=" + encodeURIComponent(x.canal) : x.windy?.startsWith("https://webcams.windy.com/") ? x.windy : null, abre = x.link || (x.yt ? "https://www.youtube.com/watch?v=" + x.yt : x.canal ? `https://www.youtube.com/channel/${x.canal}/live` : null);
   D.innerHTML = `<button class="voltar" type="button">← Voltar</button><div class="dt"><h2>${esc(x.nome)}</h2><p>${esc(x.fonte)}</p>${x.fora ? "<p class='alerta'>Esta câmera não respondeu na última verificação.</p>" : ""}${src ? `<iframe class="cam video" title="Câmera ${esc(x.nome)}" src="${esc(src)}" allow="encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" loading="lazy"></iframe>` : x.img ? `<img class="cam" alt="Imagem atual da câmera ${esc(x.nome)}" referrerpolicy="no-referrer" src="${esc(x.img)}">` : ""}<div class="botoes">${abre ? `<a target="_blank" rel="noopener noreferrer" href="${esc(abre)}">${src || x.img ? "Abrir na origem" : "Abrir câmera"}</a>` : ""}<button type="button" data-ir>Ver previsão daqui</button></div><p class="dica">${src || x.img ? "A imagem serve para conferência visual e não entra no cálculo." : "Esta câmera só abre no site de quem a mantém."}</p></div>`;
@@ -292,20 +316,22 @@ function ligarBusca(i, R, escolher) {
   i.oninput = mostra; i.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); mostra(); ok(0); } if (e.key === "Escape") R.hidden = true; }; R.onclick = (e) => { const b = e.target.closest("button"); if (b) ok(b.dataset.i); };
 }
 let escolhida = null;
-function boasVindas() { const d = $("#entrada"), f = d.querySelector("form"); escolhida = minhaCidade(); f.nome.value = est.perfil?.nome || ""; f.cidade.value = escolhida ? `${escolhida.nome}, ${escolhida.uf}` : ""; f.querySelector(".erro").textContent = ""; d.querySelector("h2").textContent = est.perfil ? "Trocar cidade" : "Bem-vindo ao SGIP Clima"; if (!d.open) d.showModal(); }
+function boasVindas() { const d = $("#entrada"), f = d.querySelector("form"); escolhida = minhaCidade(); f.nome.value = est.perfil?.nome || ""; f.lembrar.checked = !naAba(); f.cidade.value = escolhida ? `${escolhida.nome}, ${escolhida.uf}` : ""; f.querySelector(".erro").textContent = ""; d.querySelector("h2").textContent = est.perfil ? "Trocar cidade" : "Bem-vindo ao SGIP Clima"; if (!d.open) d.showModal(); }
 { const d = $("#entrada"), f = d.querySelector("form"), er = (m) => { f.querySelector(".erro").textContent = m; };
   ligarBusca(f.cidade, $("#entradaR"), (c) => { escolhida = c; er(""); });
   $("#gps").onclick = () => { er("Procurando sua posição…"); navigator.geolocation ? navigator.geolocation.getCurrentPosition((g) => { const c = maisPerto(g.coords.latitude, g.coords.longitude); if (!c || c.km > 150) return er("Sua posição parece fora do Brasil. Digite a cidade."); escolhida = c; f.cidade.value = c.nome + ", " + c.uf; er(""); }, () => er("Não foi possível obter a posição. Digite a cidade."), { timeout: 10000 }) : er("Este navegador não informa a posição."); };
-  f.onsubmit = (e) => { e.preventDefault(); if (!escolhida || chao(f.cidade.value) !== chao(`${escolhida.nome}, ${escolhida.uf}`)) { const v = acharCidades(f.cidade.value, 1)[0]; escolhida = v && comoCidade(v); } if (!escolhida) return er("Escolha uma cidade da lista."); salvarPerfil({ nivel: 2, ...est.perfil, nome: f.nome.value.trim().slice(0, 60), id: escolhida.id }); d.close(); irAba("cidade"); mapa?.flyTo({ center: [escolhida.lon, escolhida.lat], zoom: 8 }); };
+  f.onsubmit = (e) => { e.preventDefault(); if (!escolhida || chao(f.cidade.value) !== chao(`${escolhida.nome}, ${escolhida.uf}`)) { const v = acharCidades(f.cidade.value, 1)[0]; escolhida = v && comoCidade(v); } if (!escolhida) return er("Escolha uma cidade da lista."); if (f.lembrar.checked) sessionStorage.removeItem("so:sgip"); else { localStorage.removeItem("perfil:sgip"); sessionStorage.setItem("so:sgip", "1"); } salvarPerfil({ nivel: 2, ...est.perfil, nome: f.nome.value.trim().slice(0, 60), id: escolhida.id }); d.close(); irAba("cidade"); mapa?.flyTo({ center: [escolhida.lon, escolhida.lat], zoom: 8 }); };
   $("#depois").onclick = () => { if (!est.perfil) guardar("perfil:sgip", est.perfil = { nivel: 2 }); d.close(); }; }
 function telaPerfil() {
   const P = est.perfil || {}, c = minhaCidade(), bot = est.pub?.bot, nv = P.nivel || 2, notif = "Notification" in window;
-  $("#perfil").innerHTML = `<h2>${P.nome ? "Olá, " + esc(P.nome) : "Seu perfil"}</h2><p class="dica">Fica salvo só neste aparelho. Não há senha nem cadastro em servidor.</p><div class="quem"><span><b>${c ? esc(c.nome) + ", " + c.uf : "Nenhuma cidade escolhida"}</b><small>Sua cidade</small></span><button type="button" data-trocar>${c ? "Trocar" : "Escolher"}</button></div>
+  $("#perfil").innerHTML = `<h2>${P.nome ? "Olá, " + esc(P.nome) : "Seu perfil"}</h2><p class="dica">${naAba() ? "Nada fica salvo: some ao fechar a aba." : "Fica salvo só neste navegador, para você continuar de onde parou. Outras pessoas não veem."}</p><div class="quem"><span><b>${c ? esc(c.nome) + ", " + c.uf : "Nenhuma cidade escolhida"}</b><small>Sua cidade</small></span><button type="button" data-trocar>${c ? "Trocar" : "Escolher"}</button></div>
     <h2>Receber alertas</h2><label class="campo">Avisar a partir do nível<select id="nivelP">${[1, 2, 3].map((i) => `<option value="${i}" ${i === nv ? "selected" : ""}>${C.NIVEIS[i]} (${[0, 3, 6, 12][i]} vezes o comum)</option>`).join("")}</select></label>
     ${!c ? "<p class='dica'>Escolha a cidade para ligar os alertas.</p>" : bot ? `<a class="cheio" target="_blank" rel="noopener" href="https://t.me/${esc(bot)}?start=c${c.id}_${nv}">Receber no Telegram</a><p class="dica">Abre o Telegram. Toque em Iniciar e aguarde a confirmação, em até 20 minutos. Para parar, envie /parar.</p>` : "<p class='dica'>O alerta por Telegram ainda não foi ligado pelo administrador do site.</p>"}
     ${c && notif ? `<button type="button" class="leve larga" data-notif>${P.notif && Notification.permission === "granted" ? "Desligar avisos neste navegador" : "Avisar neste navegador"}</button><p class="dica">Funciona enquanto a página estiver aberta.</p>` : ""}
+    <button type="button" class="leve larga" data-apagar>Apagar meus dados deste aparelho</button>
     <details id="dMaster"><summary>Área do administrador</summary><div id="master"></div></details>`;
   $("#perfil [data-trocar]").onclick = () => boasVindas(); $("#nivelP").onchange = (e) => { salvarPerfil({ ...P, nivel: +e.target.value }); telaPerfil(); };
+  { const x = $("#perfil [data-apagar]"); x.onclick = () => { if (x.dataset.ok !== "1") { x.dataset.ok = "1"; x.textContent = "Confirmar: apagar cidade, linhas e acesso?"; return; } apagarTudo(); location.href = location.pathname; }; }
   const b = $("#perfil [data-notif]"); if (b) b.onclick = async () => { const liga = !(P.notif && Notification.permission === "granted"); if (liga && await Notification.requestPermission() !== "granted") { b.textContent = "O navegador bloqueou os avisos"; return; } salvarPerfil({ ...est.perfil, notif: liga }); telaPerfil(); if (liga) notificar(); };
   $("#dMaster").ontoggle = (e) => { if (e.target.open) telaMaster($("#master")); }; if (est.sessao) { $("#dMaster").open = true; }
 }
@@ -313,27 +339,28 @@ function notificar() { const P = est.perfil, c = minhaCidade(); if (!P?.notif ||
 
 /* ---------- controles ---------- */
 $("#variaveis").innerHTML = Object.entries(VARS).map(([k, v]) => `<button type="button" role="radio" data-v="${k}" aria-checked="${k === est.v}">${v.nome}</button>`).join("");
-$("#variaveis").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; est.v = b.dataset.v; document.querySelectorAll("#variaveis button").forEach((x) => x.setAttribute("aria-checked", x === b)); pintar(); };
-for (const k of ["Prev", "Capitais", "Rede", "Faltas", "Avisos", "Fogo", "Nuvens", "Cam"]) $("#c" + k).onchange = pintar;
+$("#variaveis").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; est.v = b.dataset.v; $("#cPrev").checked = true; document.querySelectorAll("#variaveis button").forEach((x) => x.setAttribute("aria-checked", x === b)); pintar(); };
+for (const k of ["Prev", "Capitais", "Rede", "Se", "Faltas", "Raios", "Avisos", "Fogo", "Nuvens", "Cam"]) $("#c" + k).onchange = pintar;
 $("#faixa").oninput = (e) => { est.h = +e.target.value; pintar(); };
 let anim = 0;
 $("#tocar").onclick = () => { if (anim) { clearInterval(anim); anim = 0; } else anim = setInterval(() => { est.h = (est.h + 1) % HORAS; $("#faixa").value = est.h; pintar(); }, 700); $("#tocar").textContent = anim ? "❚❚" : "▶"; $("#tocar").setAttribute("aria-label", anim ? "Pausar animação" : "Animar previsão"); };
 document.querySelector(".base").onclick = (e) => { const b = e.target.dataset.base; if (!b || !mapa) return; for (const [k, o] of [["sat", "sat"], ["nomes", "sat"], ["rua", "rua"]]) mapa.setLayoutProperty(k, "visibility", o === b ? "visible" : "none"); document.querySelectorAll(".base button").forEach((x) => x.setAttribute("aria-pressed", x.dataset.base === b)); };
 $("#painel").addEventListener("click", (e) => { const l = e.target.closest("[data-l]"), c = e.target.closest("[data-c]"), k = e.target.closest("[data-cap]"); if (l) abrirLinha(l.dataset.l, true); else if (c) { const x = cameras()[c.dataset.c]; mapa?.flyTo({ center: [x.lon, x.lat], zoom: Math.max(mapa.getZoom(), 9) }); abrirCamera(c.dataset.c); } else if (k) { const p = pontos[k.dataset.cap]; abrirLugar(maisPerto(p.lat, p.lon) || p, 7); } else if (e.target.closest(".voltar")) irAba(est.aba, true); });
 $("#bFontes").onclick = () => {
-  const N = { malha: ["Previsão por hora", "Open-Meteo, CC BY 4.0"], rede: ["Linhas e subestações", "ONS, SINDAT"], curva: ["Curva de carga", "ONS, CC BY"], ons: ["Interrupções da rede básica", "ONS, CC BY"], enelsp: ["Clientes sem luz, SP", "Enel"], enelrj: ["Clientes sem luz, RJ", "Enel"], enelce: ["Clientes sem luz, CE", "Enel"], cpfl: ["Clientes sem luz, SP e RS", "CPFL e RGE"], copel: ["Clientes sem luz, PR", "Copel"], fogo: ["Queimadas", "INPE"], avisos: ["Alertas oficiais", "Defesa Civil"], cameras: ["Câmeras", "Transmissões públicas"] }, m = est.pub?.modelo, q = m?.placar;
+  const N = { malha: ["Previsão do tempo", "Open-Meteo, CC BY 4.0"], raios: ["Raios", "Satélite GOES-19, NOAA"], estacoes: ["Temperatura medida", "Aeroportos, METAR"], enelsp: ["Clientes sem luz, SP", "Enel"], enelrj: ["Clientes sem luz, RJ", "Enel"], enelce: ["Clientes sem luz, CE", "Enel"], cpfl: ["Clientes sem luz, SP e RS", "CPFL e RGE"], cemig: ["Clientes sem luz, MG", "Cemig"], copel: ["Clientes sem luz, PR", "Copel"], rede: ["Linhas, subestações e usinas", "ONS"], curva: ["Curva de carga", "ONS, CC BY"], ons: ["Interrupções da rede básica", "ONS, CC BY"], fogo: ["Queimadas", "INPE"], avisos: ["Alertas oficiais", "Defesa Civil"], cameras: ["Câmeras", "Transmissões públicas"] }, m = est.pub?.modelo, q = Object.entries(m?.placar || {}).filter((x) => x[1].n >= 30);
   $("#estadoFontes").innerHTML = `<table class="tab"><tbody>${Object.entries(N).map(([k, v]) => { const f = est.pub?.fontes[k]; return `<tr><td><b>${v[0]}</b><small>${v[1]}</small></td><td>${!f ? "Sem dados" : f.ok ? "Atualizado " + hm(f.quando) : f.quando ? "Atrasado, de " + hm(f.quando) : "Fora do ar"}</td></tr>`; }).join("")}</tbody></table>`;
-  $("#placar").textContent = !m ? "" : q ? `Até agora: ${n(m.n)} medições. Erro médio do modelo: ${n(1e4 * q.modelo, 1)} por 10 mil clientes. Usar sempre a média do Brasil erraria ${n(1e4 * q.media, 1)}. Conferido em ${n(q.n)} coletas que o modelo ainda não tinha visto.` : `O modelo começou agora, com ${n(m.n)} medições. O placar de acerto aparece a partir da próxima coleta.`; $("#fontes").showModal();
+  $("#placar").innerHTML = !m ? "" : (m.teste ? `<b>Teste em dados que o modelo não viu</b> (${esc(m.teste.periodo)}): explicou ${n(m.teste.ganho)}% da variação que a média do local não explica. As 5% de horas que ele apontou como piores concentraram ${n(m.teste.top5)}% de toda a energia perdida.` : "") + (q.length ? `</p><table class="tab"><thead><tr><th>Ao vivo, erro por 10 mil</th><th>Modelo</th><th>Só a média</th></tr></thead><tbody>${q.map(([h, x]) => `<tr><td>${h} h antes</td><td>${n(x.modelo, 1)}</td><td>${n(x.media, 1)}</td></tr>`).join("")}</tbody></table><p>` : " O placar ao vivo aparece depois das primeiras horas de comparação."); $("#fontes").showModal();
 };
 $("#abas").onclick = (e) => { const b = e.target.closest("button"); if (b) irAba(b.dataset.aba); };
 ligarBusca($("#q"), $("#resultados"), (c) => abrirLugar(c, 8)); $("#busca").onsubmit = (e) => e.preventDefault();
 document.addEventListener("click", (e) => { if (!e.target.closest(".procura")) document.querySelectorAll(".procura ul").forEach((u) => { u.hidden = true; }); });
-setInterval(() => { if (!document.hidden || est.perfil?.notif) carregar(); }, VALIDADE);
+setInterval(() => { if (!document.hidden || est.perfil?.notif) carregar(); }, 3 * 6e4);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && est.pub) carregar(); });
 function mostrar(id) { for (const k of ["cidade", "rede", "camadas", "perfil", "detalhe"]) $("#" + k).hidden = k !== id; if (id !== "detalhe" && mapa?.getLayer?.("ltS")) mapa.setFilter("ltS", ["==", ["id"], -1]); }
 function telas() { pintarFontes(); if (lugar?.pedido === pedido && !$("#detalhe").hidden) desenharLugar($("#detalhe"), lugar.p, pedido); if (est.aba === "cidade") telaCidade(); if (est.aba === "rede" && document.activeElement?.form?.id !== "fNova") telaRede(); if (est.aba === "perfil" && !$("#dMaster")?.open) telaPerfil(); }
 function irAba(k, volta) { pedido++; est.aba = k; document.querySelectorAll("#abas button").forEach((b) => b.setAttribute("aria-selected", b.dataset.aba === k)); mostrar(k); if (volta && $("#" + k).innerHTML.length > 200) return; if (k === "cidade") telaCidade(); if (k === "rede") telaRede(); if (k === "perfil") telaPerfil(); }
 aoMudar(() => { desenhado = null; calcularLinhas(); desenharRede(); pintar(); pintarFontes(); });
 (async () => {
-  pintar(); try { [cidades, distrib] = await Promise.all(["cidades.json", "distribuidoras.json"].map((f) => fetch(f).then((r) => r.json()))); porId = new Map(cidades.map((c) => [c[0], c])); } catch { avisar("A lista de cidades não carregou. Recarregue a página."); }
+  pintar(); try { [cidades, base] = await Promise.all(["cidades.json", "municipios.json"].map((f) => fetch(f).then((r) => r.json()))); porId = new Map(cidades.map((c) => [c[0], c])); MU = new Map(base.m.map((m) => [m[0], m])); } catch { avisar("A lista de cidades não carregou. Recarregue a página."); }
   const link = porId.get(+new URLSearchParams(location.search).get("cidade")); irAba("cidade"); marcarCidade(); const c = minhaCidade(); if (link) abrirLugar(comoCidade(link), 8); else if (c) mapa?.jumpTo({ center: [c.lon, c.lat], zoom: 7 }); else if (!est.perfil) boasVindas(); carregarRede(); await carregar();
 })();

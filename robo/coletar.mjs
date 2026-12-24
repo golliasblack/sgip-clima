@@ -1,88 +1,97 @@
-// Robô do SGIP Clima, no GitHub Actions. A cada hora coleta tudo; nas execuções intermediárias só atende o Telegram.
-import fs from "node:fs"; import { CAPITAIS, REPO } from "../dados.js"; import * as C from "../calculos.js"; import { abrirJson, cifrarJson } from "../cofre.js";
+// Robô do SGIP Clima, no GitHub Actions. Execução curta a cada 10 minutos; o que muda devagar é renovado em intervalos maiores.
+import fs from "node:fs"; import { REPO } from "../dados.js"; import * as C from "../calculos.js"; import * as P from "../previsor.js"; import * as A from "../agora.js"; import * as K from "../curto.js"; import { abrirJson, cifrarJson } from "../cofre.js";
 import * as F from "./fontes.mjs"; import { enviar, texto } from "./avisos.mjs"; import * as T from "./telegram.mjs";
-const DIR = process.argv[2] || "saida", E = process.env, agora = Date.now(), H = 36e5; fs.mkdirSync(DIR, { recursive: true });
+const DIR = process.argv[2] || "saida", E = process.env, agora = Date.now(), H = 36e5, MIN = 6e4; fs.mkdirSync(DIR, { recursive: true });
 const ler = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } }, gravar = (f, o) => fs.writeFileSync(DIR + "/" + f, typeof o === "string" ? o : JSON.stringify(o));
-const antigo = ler(DIR + "/publico.json") || { fontes: {} }, cidades = ler("cidades.json"), pausa = (ms) => new Promise((k) => setTimeout(k, ms));
+const antigo = ler(DIR + "/publico.json") || { fontes: {} }, lentos = ler(DIR + "/lento.json") || { fontes: {} }, cidades = ler("cidades.json"), perfil = ler("municipios.json"), modelo = ler("modelo.json"), pausa = (ms) => new Promise((k) => setTimeout(k, ms));
+const MU = new Map(perfil.m.map((m) => [m[0], m])), CID = new Map(cidades.map((c) => [c[0], c])), total = new Map(perfil.m.map((m) => [m[0], m[4]]));
 async function baixar(u, seg = 40, op = {}) { const r = await fetch(u, { signal: AbortSignal.timeout(seg * 1000), ...op, headers: { "User-Agent": `SGIP-Clima (github.com/${REPO})`, ...op.headers } }); if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); }
 async function tentar(f, n = 3) { for (let i = 1; ; i++) try { return await f(); } catch (e) { if (i >= n) throw e; await pausa(i * 9000); } }
-const h0 = +new Date(agora - 3 * H).toISOString().slice(11, 13), dia = new Date(agora - 3 * H).toISOString().slice(0, 10);
-
-/* ---------- Telegram ---------- */
-async function telegram(malha, modelo) {
-  const tk = E.TELEGRAM_BOT_TOKEN; if (!tk) { fs.rmSync(DIR + "/inscritos.json", { force: true }); return { bot: null, n: 0 }; }
-  try { const { bot, d } = await T.sincronizar(tk, ler(DIR + "/inscritos.json"), cidades); if (malha) { const i0 = Math.max(0, malha.t.indexOf(`${dia}T${String(h0).padStart(2, "0")}:00`)); console.log("Avisos no Telegram:", await T.avisar(tk, d, (c) => { const s = c && C.serieCelula(malha, c[3], c[4], i0, 24); return s && C.preverCidade(s, modelo, 24); }, cidades)); } gravar("inscritos.json", await T.guardar(tk, d)); return { bot, n: Object.keys(d.gente).length }; }
-  catch (e) { console.log("::warning::Telegram: " + e.message); return { bot: antigo.bot || null, n: antigo.inscritos || 0 }; }
+const local = (t) => new Date(t - 3 * H).toISOString().slice(0, 13) + ":00", horaJ = local(agora), h0 = +horaJ.slice(11, 13), dia = horaJ.slice(0, 10);
+const pub = { quando: agora, fontes: {} }, len = { fontes: {} };
+/* rápido: publico.json (a cada execução); lento: lento.json. renovar = idade em minutos que dispara nova leitura; validade = horas que o dado antigo ainda serve */
+async function fonte(nome, f, { renovar = 0, validade = 1, onde = pub, velho = antigo } = {}) {
+  const a = velho.fontes?.[nome]; if (renovar && a?.ok && velho[nome] != null && agora - a.quando < renovar * MIN) { onde[nome] = velho[nome]; onde.fontes[nome] = a; return; }
+  try { const d = await f(); onde[nome] = d; onde.fontes[nome] = { ok: true, itens: Array.isArray(d) ? d.length : 1, quando: agora }; }
+  catch (e) { const serve = a?.quando && agora - a.quando < validade * H; onde[nome] = serve ? velho[nome] ?? [] : []; onde.fontes[nome] = { ok: false, itens: onde[nome]?.length ?? 0, quando: a?.quando ?? null, erro: String(e.message).slice(0, 120) }; console.log("::warning::" + nome + ": " + e.message); }
 }
-const manual = E.GITHUB_EVENT_NAME && E.GITHUB_EVENT_NAME !== "schedule";
-if (!manual && antigo.quando && agora - antigo.quando < 50 * 6e4) { const m = ler(DIR + "/malha.json"), t = await telegram(m && C.abrirMalha(m), antigo.modelo); if (t.bot !== (antigo.bot || null) || t.n !== antigo.inscritos) { antigo.bot = t.bot; antigo.inscritos = t.n; gravar("publico.json", antigo); } console.log("Execução rápida, só Telegram."); process.exit(0); }
-
-/* ---------- fontes ---------- */
-const pub = { quando: agora, fontes: {} };
-async function fonte(nome, f, validade = 24, onde = pub) {
-  try { const d = await f(); onde[nome] = d; pub.fontes[nome] = { ok: true, itens: Array.isArray(d) ? d.length : 1, quando: agora }; }
-  catch (e) { const a = antigo.fontes[nome], serve = a?.quando && agora - a.quando < validade * H; onde[nome] = serve ? antigo[nome] ?? [] : []; pub.fontes[nome] = { ok: false, itens: onde[nome]?.length ?? 0, quando: a?.quando ?? null, erro: String(e.message).slice(0, 120) }; console.log("::warning::" + nome + ": " + e.message); }
-}
-const manter = (nome, horas) => { const a = antigo.fontes[nome]; if (a?.ok && antigo[nome] != null && agora - a.quando < horas * H) { pub[nome] = antigo[nome]; pub.fontes[nome] = a; return true; } return false; };
-const HORARIAS = "temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m,cape,weather_code";
-async function previsao(pts, extra = "", vars = HORARIAS, dias = 4) {
-  const o = []; for (let i = 0; i < pts.length; i += 100) { const g = pts.slice(i, i + 100); if (i) await pausa(13000); const d = JSON.parse(await tentar(() => baixar(`https://api.open-meteo.com/v1/forecast?latitude=${g.map((p) => +p[0].toFixed(3))}&longitude=${g.map((p) => +p[1].toFixed(3))}&hourly=${vars}&wind_speed_unit=kmh&timezone=America%2FSao_Paulo&forecast_days=${dias}${extra}`, 60))); o.push(...(Array.isArray(d) ? d : [d])); } return o;
-}
-/* Rede do ONS: atualiza uma vez por semana */
-let rede = ler(DIR + "/rede.json");
-if (!rede?.linhas?.length || agora - rede.quando > 7 * 24 * H) try {
+const L = (r, v) => ({ renovar: r, validade: v, onde: len, velho: lentos });
+/* ---------- Rede do ONS e barras vulneráveis, uma vez por semana ---------- */
+let rede = ler(DIR + "/rede.json"), vtcd = ler(DIR + "/vtcd.json");
+if (!rede?.linhas?.length || agora - rede.quando > 7 * 24 * H || !vtcd) try {
   const base = "https://sig.ons.org.br/server/rest/services/SINDAT/MAP_FT/MapServer/", pg = async (cam, campos, tol = .002) => { const o = { features: [] }; for (let i = 0; ; i += 500) { const j = JSON.parse(await tentar(() => baixar(`${base}${cam}/query?where=1%3D1&outFields=${campos}&orderByFields=OBJECTID&outSR=4326&geometryPrecision=5&maxAllowableOffset=${tol}&resultOffset=${i}&resultRecordCount=500&f=json`, 90))); if (j.error) throw new Error("ONS " + j.error.message); o.features.push(...j.features); if (j.features.length < 500) return o; } };
   const linhas = F.linhasONS(await pg(2, "OBJECTID,EQP_ID,NOMELONGO,AGE_NOME,DTENTRADA,VAL_CAPACOPERLD,R,X,S,EXT,VN")); let cc = []; try { cc = F.linhasONS(await pg(3, "*"), true); } catch (e) { console.log("::warning::Corrente contínua: " + e.message); }
   const ses = (await pg(1, "INS_ID,NOMELONGO,AGE_PRIN_NOM,OBJECTID")).features.filter((f) => f.attributes.NOMELONGO && f.geometry).map((f) => [f.attributes.NOMELONGO.replace(/\s+/g, " ").trim().replace(/^SUB /, ""), +f.geometry.y.toFixed(4), +f.geometry.x.toFixed(4)]);
-  if (linhas.length < 1000) throw new Error("poucas linhas: " + linhas.length); rede = { quando: agora, linhas: [...linhas, ...cc], subestacoes: ses }; gravar("rede.json", rede); pub.fontes.rede = { ok: true, itens: rede.linhas.length, quando: agora };
-} catch (e) { console.log("::warning::rede: " + e.message); pub.fontes.rede = { ok: false, itens: rede?.linhas?.length || 0, quando: rede?.quando ?? null, erro: String(e.message).slice(0, 120) }; } else pub.fontes.rede = { ok: true, itens: rede.linhas.length, quando: rede.quando };
-/* Dados privados do master */
-let privado = null, historico = null; if (E.COFRE_CHAVE && fs.existsSync("dados/cofre.json")) try { privado = await abrirJson(E.COFRE_CHAVE, ler("dados/cofre.json")); try { historico = await abrirJson(E.COFRE_CHAVE, ler(DIR + "/privado.json")); } catch {} } catch { console.log("::error::COFRE_CHAVE não abre o cofre. Copie a chave atual na aba Perfil do site."); }
-const minhas = privado?.linhas || []; let series = [], sig = [];
+  if (linhas.length < 1000) throw new Error("poucas linhas: " + linhas.length); rede = { quando: agora, linhas: [...linhas, ...cc], subestacoes: ses }; gravar("rede.json", rede);
+  const us = F.usinas(await baixar("https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/capacidade-geracao/CAPACIDADE_GERACAO.csv", 90), await pg(0, "NOMELONGO,OBJECTID")), m = K.montar(rede, us.lista), Z = K.inverter(m.Y), perto = new Map();
+  for (const c of cidades) { let b = -1, d = 90; m.nos.forEach((o, i) => { if (Math.abs(o.p[0] - c[3]) > 1) return; const x = C.distKm(o.p, [c[3], c[4]]) + (o.kv > 240 ? 15 : 0); if (x < d) { d = x; b = i; } }); if (b >= 0) perto.set(c[0], b); }
+  const bs = [...new Set(perto.values())], V = K.vulnerabilidade(m, Z, bs); vtcd = { quando: agora, usinasMW: us.lista.reduce((s, x) => s + x[2], 0), semCoordenadaMW: us.fora, barras: Object.fromEntries(bs.map((b) => [b, [m.nos[b].p[0], m.nos[b].p[1], m.nos[b].kv, Math.round(K.scc(Z, b)), V.get(b)]])), mun: [...perto] }; gravar("vtcd.json", vtcd);
+  console.log("Rede:", rede.linhas.length, "linhas,", m.nos.length, "barras,", vtcd.usinasMW, "MW com coordenada,", us.fora, "MW sem;", bs.length, "barras de interesse"); pub.fontes.rede = { ok: true, itens: rede.linhas.length, quando: agora };
+} catch (e) { console.log("::warning::rede: " + e.message); pub.fontes.rede = { ok: !!rede, itens: rede?.linhas?.length || 0, quando: rede?.quando ?? null, erro: String(e.message).slice(0, 120) }; } else pub.fontes.rede = { ok: true, itens: rede.linhas.length, quando: rede.quando };
+/* ---------- Dados privados do administrador ---------- */
+let privado = null, historico = null; if (E.COFRE_CHAVE && fs.existsSync("dados/cofre.json")) try { privado = await abrirJson(E.COFRE_CHAVE, ler("dados/cofre.json")); try { historico = await abrirJson(E.COFRE_CHAVE, ler(DIR + "/privado.json")); } catch {} } catch { console.log("::error::COFRE_CHAVE não abre o cofre. Copie a chave atual em Perfil, Área do administrador."); }
+const minhas = (privado?.linhas || []).map((l) => ({ ...l, g: [[l.lat1, l.lon1], [l.lat2, l.lon2]] }));
+/* ---------- fontes ---------- */
+const DIST = ["enelsp", "enelrj", "enelce", "cpfl", "copel", "cemig"];
 await Promise.all([
-  (async () => { // Open-Meteo em sequência, para respeitar o limite por minuto
-    await fonte("pontos", async () => { const pm = minhas.map((l) => [(l.lat1 + l.lat2) / 2, (l.lon1 + l.lon2) / 2]), d = await previsao([...CAPITAIS.map((p) => [p[2], p[3]]), ...pm]); series = d.slice(CAPITAIS.length).map(F.separar); if (pm.length) try { sig = (await previsao(pm, "&models=ecmwf_ifs025,gfs_seamless,icon_seamless", "temperature_2m,wind_speed_10m")).map(F.desvios); } catch {} return d.slice(0, CAPITAIS.length).map(F.separar); }, 6);
-  })(),
-  fonte("fogo", async () => { const d = (n) => new Date(agora - n * 864e5).toISOString().slice(0, 10).replaceAll("-", ""), r = await Promise.allSettled([0, 1].map((n) => baixar(`https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/diario/Brasil/focos_diario_br_${d(n)}.csv`, 60))), ok = r.filter((x) => x.status === "fulfilled"); if (!ok.length) throw r[0].reason; return ok.flatMap((x) => F.inpe(x.value, agora)); }),
-  fonte("avisos", async () => F.defesaCivil(await baixar("https://idapfile.mdr.gov.br/idap/api/rss/cap", 170), agora), 3),
-  manter("ons", 6) || fonte("ons", async () => { const j = JSON.parse(await baixar("https://dados.ons.org.br/api/3/action/package_show?id=interrupcao_carga")), us = j.result.resources.filter((x) => /csv/i.test(x.format) && x.url.startsWith("https://ons-aws-prod-opendata.s3.amazonaws.com/")).map((x) => x.url).sort().reverse(); for (const u of us.slice(0, 2)) { const l = F.ons(await baixar(u, 60)); if (l.length) return l; } throw new Error("sem registros"); }, 720),
-  manter("curva", 24) || fonte("curva", async () => { const a = +dia.slice(0, 4); for (const y of [a, a - 1]) try { return F.curvaONS(await baixar(`https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/curva-carga-ho/CURVA_CARGA_${y}.csv`, 90)); } catch (e) { if (y !== a) throw e; } }, 720),
-  ...[["enelsp", "SP", "pt-saopaulo"], ["enelrj", "RJ", "pt"], ["enelce", "CE", "pt-ceara"]].map(([k, n, p]) => fonte(k, async () => F.enel(await baixar(`https://www.enel.com.br/content/enel-br/${p}/megamenu/Informativos/mapa-falta-de-luz.html`), n), 0)),
-  fonte("cpfl", async () => F.cpfl(await baixar("https://www.cpfl.com.br/monitoramento-interrupcoes-fornecimento/dados")), 0), fonte("copel", async () => F.copel(await baixar("https://cdn.copel.com/aneel-informacoes/api/portal/mapa_poligonos_data"), cidades, agora), 0),
-  manter("cameras", 6) || fonte("cameras", async () => {
-    const base = ler("cameras.json"), o = await Promise.all(base.map(async (c) => { if (!c.yt) return c; try { await baixar(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent("https://www.youtube.com/watch?v=" + c.yt)}`, 15); return c; } catch { return { ...c, fora: true }; } }));
+  ...[["enelsp", "SP", "pt-saopaulo"], ["enelrj", "RJ", "pt"], ["enelce", "CE", "pt-ceara"]].map(([k, n, p]) => fonte(k, async () => F.enel(await baixar(`https://www.enel.com.br/content/enel-br/${p}/megamenu/Informativos/mapa-falta-de-luz.html`), n), { validade: 0 })),
+  fonte("cpfl", async () => F.cpfl(await baixar("https://www.cpfl.com.br/monitoramento-interrupcoes-fornecimento/dados")), { validade: 0 }), fonte("copel", async () => F.copel(await baixar("https://cdn.copel.com/aneel-informacoes/api/portal/mapa_poligonos_data"), cidades, agora), { validade: 0 }),
+  fonte("cemig", async () => { const u = (k) => baixar(`https://www.cemig.com.br/wp-json/api-form-mapa-fornecimento-${k}/v1/send-form`, 40, { method: "POST" }); return F.cemig(await u("summary"), await u("last-update"), cidades, total); }, { validade: 0 }),
+  fonte("estacoes", async () => F.metar(await baixar("https://aviationweather.gov/api/data/metar?bbox=-34,-74,6,-34&format=json&hours=1.5")), { validade: 2 }),
+  fonte("raios", async () => { const r = ler(DIR + "/raios.json"); if (!r?.g || agora - r.quando > 40 * MIN) throw new Error("satélite sem dado recente"); return { quando: r.quando, g: r.g.map((x) => [+x[0].toFixed(1), +x[1].toFixed(1), x[2], x[3]]) }; }, { validade: .7 }),
+  fonte("fogo", async () => { const d = (n) => new Date(agora - n * 864e5).toISOString().slice(0, 10).replaceAll("-", ""), r = await Promise.allSettled([0, 1].map((n) => baixar(`https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/diario/Brasil/focos_diario_br_${d(n)}.csv`, 60))), ok = r.filter((x) => x.status === "fulfilled"); if (!ok.length) throw r[0].reason; return ok.flatMap((x) => F.inpe(x.value, agora)); }, L(55, 24)),
+  fonte("avisos", async () => F.defesaCivil(await baixar("https://idapfile.mdr.gov.br/idap/api/rss/cap", 170), agora), L(25, 3)),
+  fonte("ons", async () => { const j = JSON.parse(await baixar("https://dados.ons.org.br/api/3/action/package_show?id=interrupcao_carga")), us = j.result.resources.filter((x) => /csv/i.test(x.format) && x.url.startsWith("https://ons-aws-prod-opendata.s3.amazonaws.com/")).map((x) => x.url).sort().reverse(); for (const u of us.slice(0, 2)) { const l = F.ons(await baixar(u, 60)); if (l.length) return l; } throw new Error("sem registros"); }, L(360, 720)),
+  fonte("curva", async () => { const a = +dia.slice(0, 4); for (const y of [a, a - 1]) try { return F.curvaONS(await baixar(`https://ons-aws-prod-opendata.s3.amazonaws.com/dataset/curva-carga-ho/CURVA_CARGA_${y}.csv`, 90)); } catch (e) { if (y !== a) throw e; } }, L(1440, 720)),
+  fonte("cameras", async () => {
+    const o = await Promise.all(ler("cameras.json").map(async (c) => { if (!c.yt) return c; try { await baixar(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent("https://www.youtube.com/watch?v=" + c.yt)}`, 15); return c; } catch { return { ...c, fora: true }; } }));
     if (E.WINDY_KEY) try { for (let i = 0; i < 1000; i += 50) { const j = JSON.parse(await baixar(`https://api.windy.com/webcams/api/v3/webcams?countries=BR&limit=50&offset=${i}&include=location,player`, 30, { headers: { "x-windy-api-key": E.WINDY_KEY } })); for (const w of j.webcams) if (w.status === "active" && w.player?.day) o.push({ nome: w.title.slice(0, 80), fonte: "Windy", lat: +w.location.latitude.toFixed(4), lon: +w.location.longitude.toFixed(4), windy: w.player.day }); if (j.webcams.length < 50) break; } } catch (e) { console.log("::warning::Windy: " + e.message); }
-    return o; }, 168)
+    return o; }, L(360, 168))
 ]);
-/* Malha nacional: uma célula por grau sobre municípios e linhas, renovada a cada 3 horas */
-let malha = ler(DIR + "/malha.json");
-if (!malha || agora - malha.quando > 2.8 * H) try {
-  const ks = new Set(cidades.map((c) => C.chaveCelula(c[3], c[4]))); for (const l of rede?.linhas || []) for (const p of C.amostrar(l.g, 40)) ks.add(C.chaveCelula(...p)); const c = [...ks].map((k) => k.split("_").map(Number));
-  await pausa(20000); const d = (await previsao(c)).map(F.separar), N = 78, corte = (k, m = 1) => d.map((s) => s[k].slice(0, N).map((x) => x == null ? null : Math.round(x * m))); malha = { quando: agora, t: d[0].t.slice(0, N), c, temp: corte("temp"), chuva: corte("chuva", 10), vento: corte("vento"), raj: corte("raj"), cape: corte("cape"), cod: corte("cod") }; gravar("malha.json", malha); pub.fontes.malha = { ok: true, itens: c.length, quando: agora };
-} catch (e) { console.log("::warning::malha: " + e.message); pub.fontes.malha = { ok: false, itens: malha?.c?.length || 0, quando: malha?.quando ?? null, erro: String(e.message).slice(0, 120) }; } else pub.fontes.malha = { ok: true, itens: malha.c.length, quando: malha.quando };
-if (malha) C.abrirMalha(malha);
-/* Faltas de energia agora e aprendizado com o que as distribuidoras mediram */
-const XY = new Map(cidades.map((c) => [c[0], c])), faltas = ["enelsp", "enelrj", "enelce", "cpfl", "copel"].flatMap((k) => pub[k] || []); for (const k of ["enelsp", "enelrj", "enelce", "cpfl", "copel"]) delete pub[k];
-pub.faltas = faltas.filter((f) => XY.has(f.id)).map((f) => [f.id, f.n, f.total, f.emp]);
-let treino = ler(DIR + "/treino.json") || { linhas: [], placar: null }; const agoraH = malha ? malha.t.indexOf(`${dia}T${String(h0).padStart(2, "0")}:00`) : -1;
-if (agoraH >= 0) {
-  const g = new Map(); for (const f of faltas) { const c = XY.get(f.id); if (!c || !(f.total > 0) || f.n > f.total) continue; const k = C.chaveCelula(c[3], c[4]) + "|" + f.emp, o = g.get(k) || { c, n: 0, t: 0 }; o.n += f.n; o.t += f.total; g.set(k, o); }
-  const novas = []; for (const o of g.values()) { if (o.t < 5000) continue; const ini = Math.max(0, agoraH - 2), s = C.serieCelula(malha, o.c[3], o.c[4], ini, 3); if (!s) continue; const x = C.fatoresCidade(s, agoraH - ini).map((v) => +v.toFixed(3)); novas.push([Math.round(agora / H), +(o.n / o.t).toFixed(6), Math.min(40, Math.round(o.t / 5000)), ...x]); }
-  // Placar honesto: erro do modelo anterior em dados que ele ainda não tinha visto, contra a média nacional
-  if (novas.length && antigo.modelo) { const er = (f) => novas.reduce((s, r) => s + r[2] * Math.abs(r[1] - f(r)), 0) / novas.reduce((s, r) => s + r[2], 0), p = treino.placar || { n: 0, modelo: 0, media: 0 }, w = Math.min(p.n, 200); treino.placar = { n: p.n + 1, modelo: (p.modelo * w + er((r) => C.U0 * C.vezesCidade(r.slice(3), antigo.modelo))) / (w + 1), media: (p.media * w + er(() => C.U0)) / (w + 1) }; }
-  if (h0 % 3 === 0 || manual || treino.linhas.length < 200) treino.linhas.push(...novas); treino.linhas = treino.linhas.filter((r) => r[0] > agora / H - 45 * 24).slice(-24000);
-  const m = C.treinar(treino.linhas.map((r) => ({ x: r.slice(3), base: r[2] * C.U0, y: r[2] * r[1] })), C.BETA_CID); pub.modelo = { b0: +m.b0.toFixed(4), beta: m.beta.map((b) => +b.toFixed(4)), n: treino.linhas.length, desde: treino.linhas[0]?.[0] * H || null, placar: treino.placar }; gravar("treino.json", treino);
-} else pub.modelo = antigo.modelo || null;
-/* Linhas próprias do master */
+/* ---------- Clima: uma célula por grau, com 3 dias de passado para as memórias do modelo ---------- */
+const VARS = { temp: "temperature_2m", ur: "relative_humidity_2m", chuva: "precipitation", vento: "wind_speed_10m", raj: "wind_gusts_10m", dir: "wind_direction_10m", cape: "cape", cod: "weather_code", pr: "surface_pressure", solo: "soil_moisture_0_to_7cm", li: "lifted_index" }, DEC = { chuva: 10, pr: 10, solo: 1000, li: 10 };
+let clima = ler(DIR + "/clima.json"), novoClima = false;
+if (!clima || agora - clima.quando > 170 * MIN) try {
+  const ks = new Set(cidades.map((c) => C.chaveCelula(c[3], c[4]))); for (const l of [...(rede?.linhas || []), ...minhas]) for (const p of C.amostrar(l.g, 40)) ks.add(C.chaveCelula(...p)); const c = [...ks].map((k) => k.split("_").map(Number)), d = [];
+  for (let i = 0; i < c.length; i += 90) { const g = c.slice(i, i + 90); if (i) await pausa(12000); const j = JSON.parse(await tentar(() => baixar(`https://api.open-meteo.com/v1/forecast?latitude=${g.map((p) => p[0])}&longitude=${g.map((p) => p[1])}&hourly=${Object.values(VARS)}&wind_speed_unit=kmh&timezone=America%2FSao_Paulo&past_days=3&forecast_days=4`, 90))); d.push(...(Array.isArray(j) ? j : [j])); }
+  clima = { quando: agora, c, t: d[0].hourly.time, ...Object.fromEntries(Object.entries(VARS).map(([k, v]) => [k, d.map((x) => x.hourly[v].map((y) => y == null ? null : Math.round(y * (DEC[k] || 1))))])) }; gravar("clima.json", clima); novoClima = true;
+} catch (e) { console.log("::warning::clima: " + e.message); }
+pub.fontes.malha = { ok: !!clima && agora - clima.quando < 5 * H, itens: clima?.c.length || 0, quando: clima?.quando ?? null }; if (!clima) { console.log("::error::Sem previsão do tempo."); process.exit(1); }
+/* Raio visto pelo satélite vale mais que trovoada prevista: corrige as horas recentes e as duas próximas */
+const raioCel = new Map(); for (const [a, b, n, r] of pub.raios?.g || []) { const k = C.chaveCelula(a, b), v = raioCel.get(k) || [0, 0]; v[0] += n; v[1] += r; raioCel.set(k, v); }
+const iAgora = clima.t.indexOf(horaJ), temRaio = pub.fontes.raios?.ok, serie = (k) => { const s = { t: clima.t }; for (const v of Object.keys(VARS)) s[v] = DEC[v] ? clima[v][k].map((x) => x == null ? null : x / DEC[v]) : clima[v][k]; if (temRaio && iAgora >= 0) { const r = raioCel.get(clima.c[k][0] + "_" + clima.c[k][1]); s.cod = [...s.cod]; s.cod[iAgora] = r && r[0] >= 20 ? 95 : Math.min(s.cod[iAgora] ?? 0, 82); if (r && r[1] >= 25) s.cod[iAgora + 1] = 95; } return s; };
+/* Média local de cada célula, ponderada por clientes */
+const lu = new Map(); for (const m of perfil.m) { const c = CID.get(m[0]); if (!c) continue; const k = C.chaveCelula(c[3], c[4]), o = lu.get(k) || [0, 0]; o[0] += m[1] * m[4]; o[1] += m[4]; lu.set(k, o); }
+const corte = Math.max(0, clima.t.indexOf(dia + "T00:00")), fx = clima.c.map(([la, lo], k) => { const o = lu.get(la + "_" + lo), u = o ? o[0] / o[1] / 1e6 : perfil.brasil / 1e6; return P.multiplicadores(modelo, serie(k), la, lo, Math.log(u)).slice(corte).map((x) => Math.round(100 * x)); });
+const fim = (a) => a.slice(corte), malha = C.abrirMalha({ quando: clima.quando, t: fim(clima.t), c: clima.c, temp: clima.temp.map(fim), chuva: clima.chuva.map(fim), vento: clima.vento.map(fim), raj: clima.raj.map(fim), cape: clima.cape.map(fim), cod: clima.cod.map(fim), fx });
+{ const { ix, ...m } = malha; gravar("malha.json", m); }
+const i0 = Math.max(0, malha.t.indexOf(horaJ));
+/* ---------- Clientes sem luz agora, calibração por empresa e correção de curto prazo ---------- */
+const faltas = DIST.flatMap((k) => pub[k] || []); for (const k of DIST) delete pub[k]; pub.faltas = faltas.filter((f) => CID.has(f.id)).map((f) => [f.id, f.n, f.total || total.get(f.id) || 0, f.emp]);
+const est = ler(DIR + "/aprendizado.json") || { empresas: {}, pend: {}, placar: {}, desde: agora }, g = new Map(), porEmp = new Map(), SEM_TOTAL = new Set(["Copel"]);
+for (const f of faltas) { const c = CID.get(f.id), m = MU.get(f.id); if (!c || !m) continue; if (f.t && agora - f.t > 100 * MIN) continue; const k = malha.ix.get(C.chaveCelula(c[3], c[4])); if (k == null) continue; const t = f.total || m[4], esp = t * m[1] / 1e6, r = malha.fx[k][i0] / 100, ck = malha.c[k][0] + "_" + malha.c[k][1] + "|" + m[5], o = g.get(ck) || { k, e: m[5], n: 0, esp: 0, r, t: 0 }; if (f.n > t) continue; o.n += f.n; o.esp += esp; o.t += t; g.set(ck, o); if (!SEM_TOTAL.has(f.emp)) { const q = porEmp.get(m[5]) || [0, 0]; q[0] += f.n; q[1] += esp * r; porEmp.set(m[5], q); } }
+const dt = Math.min(24, (agora - (est.quando || agora - 10 * MIN)) / H), emp = {}; for (const [e, [n, p]] of porEmp) { if (p < 20) continue; const x = Math.log(Math.min(8, Math.max(1 / 8, (n + 10) / (p + 10)))), a = est.empresas[e] || { l: 0, h: 0 }, w = 1 - Math.exp(-dt / 72), h = a.h + dt; est.empresas[e] = { l: a.h ? a.l + w * (x - a.l) : x, h: Math.min(720, h) }; }
+for (const [e, a] of Object.entries(est.empresas)) emp[e] = +Math.exp(a.l * a.h / (a.h + 24)).toFixed(3);
+const agoraM = {}; for (const [ck, o] of g) { if (o.t < 3000) continue; const p = o.esp * o.r * (emp[o.e] ?? 1); agoraM[ck] = +Math.min(25, Math.max(.04, (o.n + 15) / (p + 15))).toFixed(3); }
+/* Placar: guarda o que foi previsto e confere quando a hora chega */
+const HZ = [1, 3, 6, 12, 24]; pub.modelo = { versao: modelo.versao, treino: modelo.treino, teste: modelo.teste, pesos: modelo.pesos, faixas: modelo.faixas, expNova: modelo.expNova, empresas: emp, agora: agoraM, hora: horaJ };
+if (est.hora !== horaJ) {
+  const pend = est.pend[horaJ] || {}; for (const [ck, v] of Object.entries(pend)) { const o = g.get(ck); if (!o || o.t < 3000) continue; const y = o.n / o.esp; v.forEach((p, j) => { if (p == null) return; const s = est.placar[HZ[j]] ??= { n: 0, w: 0, m: 0, b: 0 }, w = Math.sqrt(o.t); s.n++; s.w += w; s.m += w * o.esp / o.t * 1e4 * Math.abs(y - p); s.b += w * o.esp / o.t * 1e4 * Math.abs(y - (emp[o.e] ?? 1)); }); }
+  for (const h of Object.keys(est.pend)) if (h <= horaJ) delete est.pend[h];
+  for (const [ck, o] of g) HZ.forEach((z, j) => { const h = local(agora + z * H); if (!malha.fx[o.k][i0 + z]) return; const v = malha.fx[o.k][i0 + z] / 100 * (emp[o.e] ?? 1) * (agoraM[ck] ?? 1) ** (modelo.pesos[z] ?? 0); ((est.pend[h] ??= {})[ck] ??= Array(HZ.length).fill(null))[j] = +v.toFixed(2); }); est.hora = horaJ;
+}
+est.quando = agora; gravar("aprendizado.json", est); pub.modelo.placar = Object.fromEntries(Object.entries(est.placar).map(([h, s]) => [h, { n: s.n, modelo: +(s.m / s.w).toFixed(2), media: +(s.b / s.w).toFixed(2) }])); pub.modelo.desde = est.desde;
+const prever = (id, n = 24) => { const c = CID.get(id), m = MU.get(id); if (!c || !m) return null; const k = malha.ix.get(C.chaveCelula(c[3], c[4])); return k == null ? null : A.preverMunicipio(m, k, malha, pub.modelo, i0, n); };
+/* ---------- Linhas privadas do administrador ---------- */
 if (privado) {
-  const hist = historico?.dias || {}, ev = new Set((privado.eventos || []).map((e) => e.linha + e.quando.slice(0, 10))), modelo = C.treinar(Object.entries(hist).flatMap(([id, ds]) => Object.entries(ds).filter(([d]) => d < dia).map(([d, v]) => ({ x: v.x, base: v.base, y: ev.has(id + d) ? 1 : 0 })))), ix = C.indiceFogo(pub.fogo), an = [];
-  if (pub.curva?.v) C.usarCurva(pub.curva.v);
-  minhas.forEach((l, i) => { const s = series[i]; if (!s) return; const cort = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v.slice(h0, h0 + 48)])), fogoKm = C.fogoPerto(ix, C.amostrar([[l.lat1, l.lon1], [l.lat2, l.lon2]], 3)), a = C.analisar(l, cort, { fogoKm, sig: sig[i] || undefined, modelo, n: 40 }), q = a.pior == null ? null : a.horas[a.pior]; an.push({ l, r: { id: l.id, s, fogoKm, sig: sig[i] || null, nivel: C.nivelRede(a), p24: a.p24, vezes: a.vezes, queda: q && +q.queda.toFixed(2), faixa: q?.faixa ?? null, quando: a.horas[a.pico].t, causa: a.contrib[0]?.nome ?? null } }); (hist[l.id] ??= {})[dia] = { x: C.fatores(F.extremosDia(s), fogoKm), base: C.completar(l).falhas * l.km / 100 / 365 }; });
+  const hist = historico?.dias || {}, ev = new Set((privado.eventos || []).map((e) => e.linha + e.quando.slice(0, 10))), md = C.treinar(Object.entries(hist).flatMap(([id, ds]) => Object.entries(ds).filter(([d]) => d < dia).map(([d, v]) => ({ x: v.x, base: v.base, y: ev.has(id + d) ? 1 : 0 })))), ix = C.indiceFogo(len.fogo || []), an = []; if (len.curva?.v) C.usarCurva(len.curva.v);
+  for (const l of minhas) { const p = C.amostrar(l.g, 12), s = C.serieCelula(malha, ...p[Math.floor(p.length / 2)], i0, 48), r = C.riscoLinha(l, malha, i0, ix, 48, md); if (!s || !r) continue; const a = C.analisar(l, s, { risco: r, modelo: md, n: 40 }), q = a.pior == null ? null : a.horas[a.pior]; an.push({ l, r: { id: l.id, nivel: C.nivelRede(a), p24: a.p24, vezes: a.vezes, queda: q && +q.queda.toFixed(2), faixa: q?.faixa ?? null, quando: a.horas[a.pico].t, causa: a.contrib[0]?.nome ?? null } }); (hist[l.id] ??= {})[dia] = { x: C.fatores(F.extremosDia(s), r.fogoKm), base: C.completar(l).falhas * l.km / 100 / 365 }; }
   for (const id of Object.keys(hist)) if (!minhas.some((l) => l.id === id)) delete hist[id]; else for (const d of Object.keys(hist[id]).sort().slice(0, -730)) delete hist[id][d];
-  const estado = historico?.estado || {}, mudou = []; for (const o of an) { const e = estado[o.l.id] || { nivel: 0, t: 0 }, min = privado.config?.nivel ?? 2; if (o.r.nivel >= min && (o.r.nivel > e.nivel || agora - e.t > 12 * H)) { mudou.push(o); estado[o.l.id] = { nivel: o.r.nivel, t: agora }; } else if (o.r.nivel < min) estado[o.l.id] = { nivel: o.r.nivel, t: e.t }; }
-  if (mudou.length) await enviar(texto(mudou, C.NIVEIS), mudou, E); gravar("privado.json", await cifrarJson(E.COFRE_CHAVE, { quando: agora, linhas: an.map((o) => o.r), dias: hist, estado, modelo }));
+  const av = historico?.estado || {}, muda = []; for (const o of an) { const e = av[o.l.id] || { nivel: 0, t: 0 }, min = privado.config?.nivel ?? 2; if (o.r.nivel >= min && (o.r.nivel > e.nivel || agora - e.t > 12 * H)) { muda.push(o); av[o.l.id] = { nivel: o.r.nivel, t: agora }; } else if (o.r.nivel < min) av[o.l.id] = { nivel: o.r.nivel, t: e.t }; }
+  if (muda.length) await enviar(texto(muda, C.NIVEIS), muda, E); gravar("privado.json", await cifrarJson(E.COFRE_CHAVE, { quando: agora, linhas: an.map((o) => o.r), dias: hist, estado: av, modelo: md }));
 } else fs.rmSync(DIR + "/privado.json", { force: true });
 if (E.TESTAR_AVISO === "true") await enviar("SGIP Clima: mensagem de teste. Se você recebeu, o canal está funcionando.", null, E);
-const tg = await telegram(malha, pub.modelo); pub.bot = tg.bot; pub.inscritos = tg.n;
-gravar("publico.json", JSON.stringify(pub, (k, v) => typeof v === "number" && !Number.isInteger(v) ? +v.toFixed(6) : v));
-console.log(JSON.stringify(pub.fontes, null, 1), JSON.stringify(pub.modelo)); if (!pub.pontos.length) { console.log("::error::Sem previsão do tempo."); process.exitCode = 1; }
+/* ---------- Telegram ---------- */
+pub.bot = null; pub.inscritos = 0; if (E.TELEGRAM_BOT_TOKEN) try { const tk = E.TELEGRAM_BOT_TOKEN, { bot, d } = await T.sincronizar(tk, ler(DIR + "/inscritos.json"), cidades); console.log("Avisos no Telegram:", await T.avisar(tk, d, (c) => c && prever(c[0]), cidades)); gravar("inscritos.json", await T.guardar(tk, d)); pub.bot = bot; pub.inscritos = Object.keys(d.gente).length; } catch (e) { console.log("::warning::Telegram: " + e.message); pub.bot = antigo.bot || null; pub.inscritos = antigo.inscritos || 0; } else fs.rmSync(DIR + "/inscritos.json", { force: true });
+gravar("publico.json", pub); gravar("lento.json", len); for (const f of ["treino.json"]) fs.rmSync(DIR + "/" + f, { force: true });
+const todas = [...Object.entries(pub.fontes), ...Object.entries(len.fontes)]; console.log(todas.map(([k, v]) => `${v.ok ? "ok   " : "FALHA"} ${k}: ${v.itens}${v.erro ? " " + v.erro : ""}`).join("\n")); console.log("empresas", JSON.stringify(Object.fromEntries(Object.entries(emp).map(([e, v]) => [perfil.empresas[e][0], v]))), "placar", JSON.stringify(pub.modelo.placar)); const rs = prever(3304201); if (rs) console.log("Resende", rs.slice(0, 12).map((x) => `${x.t.slice(11, 13)}h ${x.sem10mil.toFixed(1)}`).join(" "));
