@@ -1,6 +1,6 @@
 // Ícones próprios do SGIP Clima, desenhados em vetor na hora, para ficarem nítidos em qualquer tela.
-export const FAIXAS_KV = [[600, "#ff6fae", "600 a 800 kV"], [500, "#ff9f45", "500 e 525 kV"], [345, "#ffe05c", "345 a 440 kV"], [230, "#55c7ff", "230 kV"], [100, "#86e8a8", "88 a 220 kV"], [0, "#cdb0ff", "69 kV"], [0, "#c9d6ea", "Sem dado"]];
-export const faixaKv = (kv) => kv >= 600 ? 0 : kv >= 500 ? 1 : kv >= 345 ? 2 : kv >= 230 ? 3 : kv >= 80 ? 4 : 5;
+export const FAIXAS_KV = [[600, "#ff6fae", "600 a 800 kV"], [500, "#ff9f45", "500 e 525 kV"], [345, "#ffe05c", "345 a 440 kV"], [230, "#55c7ff", "230 kV"], [80, "#86e8a8", "88 a 220 kV"], [60, "#cdb0ff", "69 kV"], [20, "#ff6b5e", "23, 33 e 34,5 kV"], [0, "#f5f0dc", "13,8 kV e menores"], [0, "#c9d6ea", "Sem dado"]];
+export const SEM_KV = 8, faixaKv = (kv) => kv >= 600 ? 0 : kv >= 500 ? 1 : kv >= 345 ? 2 : kv >= 230 ? 3 : kv >= 80 ? 4 : kv >= 60 ? 5 : kv >= 20 ? 6 : 7;
 export const TIPOS = [["Hidrelétrica", "#1689d6"], ["Térmica", "#d9622b"], ["Nuclear", "#8a56d8"], ["Eólica", "#16a394"], ["Solar", "#e0a100"]];
 const P = {
   raio: "M13.5 1.5 4.5 13.5h6L9 22.500 19 9.500h-6.500z", gota: "M12 2.500C8.500 7.500 6 10.800 6 14.300a6 6 0 0 0 12 0C18 10.800 15.500 7.500 12 2.500z",
@@ -35,4 +35,4 @@ export const comoImagem = (id) => { const t = desenhar(id); if (!t) return null;
 export const comoUrl = (id) => desenhar(id)?.toDataURL();
 export const DENSIDADE = E;
 /* Traçado compactado (polyline, 4 casas) */
-export function abrirTraco(s) { const o = []; let i = 0, a = 0, b = 0; const n = () => { let r = 0, k = 0, x; do { x = s.charCodeAt(i++) - 63; r |= (x & 31) << k; k += 5; } while (x >= 32); return r & 1 ? ~(r >> 1) : r >> 1; }; while (i < s.length) { a += n(); b += n(); o.push([a / 1e4, b / 1e4]); } return o; }
+export function abrirTraco(s, P = 1e4) { const o = []; let i = 0, a = 0, b = 0; const n = () => { let r = 0, k = 0, x; do { x = s.charCodeAt(i++) - 63; r |= (x & 31) << k; k += 5; } while (x >= 32); return r & 1 ? ~(r >> 1) : r >> 1; }; while (i < s.length) { a += n(); b += n(); o.push([a / P, b / P]); } return o; }

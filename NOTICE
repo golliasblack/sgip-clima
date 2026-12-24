@@ -8,3 +8,4 @@ Dados incluidos no repositorio
 - usinas.json: cadastro SIGA da ANEEL (dados abertos), organizado a partir do indice do projeto Geowatch (ODbL 1.0). Este arquivo segue a ODbL 1.0.
 - regional.json: linhas de 69 a 230 kV, (c) colaboradores do OpenStreetMap, ODbL 1.0, a partir da selecao do projeto Geowatch. Este arquivo segue a ODbL 1.0. https://www.openstreetmap.org/copyright
 - icones.js: desenhos proprios do SGIP Clima.
+- ramo mt: Base de Dados Geografica da Distribuidora (BDGD), ANEEL, dados abertos, com tracado simplificado e sem as tabelas de consumidores.

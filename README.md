@@ -34,6 +34,8 @@ Outros canais, só para as linhas privadas:
 - **Usinas:** cadastro da ANEEL a partir de 1 MW, com disponibilidade e geração horária do ONS.
 - **Malha:** rede do ONS por tensão ou por risco, e rede regional de 69 a 220 kV do OpenStreetMap.
 
+A rede das distribuidoras (13,8 a 138 kV) fica no ramo `mt`, em blocos de 0,25 grau, a partir da BDGD da ANEEL. Ela muda uma vez por ano: para atualizar, abra **Actions > Rede de distribuicao (manual) > Run workflow**.
+
 `usinas.json` e `regional.json` são retratos de dezembro de 2026 e não se atualizam sozinhos. Créditos e licenças em `NOTICE`.
 
 ## Câmeras
