@@ -1,0 +1,23 @@
+{
+ "v": 1,
+ "usuarios": {
+  "6c63e783762de89563d1c40985691b2f0c1779a2faa3a0809969f6aa72a0bacd": {
+   "sal": "PT7pjraaPa/RPlrIKJcnXA==",
+   "pub": "BJeXsH+V3G0NIVb7kPbbmqaIT+euvJ5B2YoQAOqvoS9FieT0MkS/FbPSHupxOAo5wDO2UA8lWbtI0pkvzLS6eUs=",
+   "priv": {
+    "iv": "1PVATpUOop6EEJRJ",
+    "ct": "zjklL81HfLO20Y6k8Piy5/bVxkIhVEu81q/KEewh8TknbGzVWkn5APiDtRWipaX4gM4Y8v3OD4/Fyb7bHdON4VG8PdSQ69oSSvWtqSWDivQvRAO/vVXP69q3/zHaJ+sP1YxsP8CTp+fIRhZ8B0PTmVj2TwUM0kC+jtrDsIY1seP2o1PxZRg4tOuCKr6ykBwHAo6jpSoKGArjKg=="
+   },
+   "chave": {
+    "e": "BP1W3CJr3LY3s69yUyVMdwpC8+LjSJEUI9ZBhKB8LqtNK/wz8QtdVWr26h57XYGDktTesqAB8AN804jE+vJbK/k=",
+    "iv": "X2URrXrINxjU7Vyl",
+    "ct": "F98QAP/9ZIbDsOWoAhIv38ieQinaA/CqbJyqNdEsFbcK0fFRVYQIN04Dluck1840"
+   },
+   "perfil": {
+    "v": 1,
+    "iv": "SGLPH3JAyQPGI9oa",
+    "ct": "0UciMAulAzHtlfQnDGPc+lHkRluDccEmf1Bo2FkeWOBz4SRced+34Vjr6DldyQ8uXrmAqPUKduY9/Og3PUKkZszt2wJc5r8pJzT/JUbAA3U4JuK1v0j3"
+   }
+  }
+ }
+}
