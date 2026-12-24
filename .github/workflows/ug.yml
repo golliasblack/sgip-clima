@@ -1,9 +1,9 @@
 name: Rede de distribuicao (manual)
 # A ANEEL publica uma versao por ano. Rode aqui, em Run workflow, quando sair a nova.
 on:
-  workflow_dispatch:
+  push: { branches: [ug] }
 permissions: { contents: read }
-concurrency: { group: distribuicao, cancel-in-progress: true }
+concurrency: { group: ug, cancel-in-progress: true }
 jobs:
   listar:
     runs-on: ubuntu-latest
@@ -21,10 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q --break-system-packages pyogrio shapely numpy pandas geopandas pyarrow
-      - run: python3 distribuicao/grupo.py
+      - run: python3 distribuicao/ug.py
         env: { GRUPO: "${{ matrix.g.v }}", N: "${{ matrix.g.n }}" }
       - uses: actions/upload-artifact@v4
-        with: { name: "mt-${{ matrix.g.n }}", path: saida, retention-days: 3 }
+        with: { name: "ug-${{ matrix.g.n }}", path: saida, retention-days: 3 }
   juntar:
     needs: extrair
     if: ${{ !cancelled() }}
@@ -35,8 +35,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: saida }
-      - run: python3 distribuicao/juntar.py
-      - name: Publicar no ramo mt
-        run: |
-          cd mt && git init -q -b mt && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A && git commit -qm "Rede de distribuicao" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" mt
+      - run: |
+          mkdir mt && find saida -name 'ug-*.json' -exec cp {} mt/ \;
+          cd mt && git init -q -b ug-dados && git config user.name bot && git config user.email bot@users.noreply.github.com && git add -A && git commit -qm dados && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ug-dados
