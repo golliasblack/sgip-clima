@@ -1,21 +1,25 @@
-import urllib.request as u, urllib.parse as p, json, gzip, time, subprocess
-UA={'user-agent':'sgip-clima (github.com/golliasblack/sgip-clima)'}
-def g(x,data=None,t=300,n=4):
-    for i in range(n):
-        try: return u.urlopen(u.Request(x,headers=UA,data=data),timeout=t).read()
-        except Exception as e: er=e; time.sleep(20*(i+1))
-    print('ERRO',x[:120],er)
-def sv(f,b): 
-    if b: open('s/'+f+'.gz','wb').write(gzip.compress(b)); print(f,len(b))
-for h in ['https://sigel.aneel.gov.br/arcgis/rest/services?f=json','https://sigel.aneel.gov.br/arcgis/rest/services/PORTAL?f=json','https://sigel.aneel.gov.br/arcgis/rest/services/PORTAL/WFS/MapServer?f=json']:
-    b=g(h,n=2,t=60); print(h,b and b[:3500].decode('utf8','replace'))
-r=subprocess.run(['curl','-sSL','--retry','8','--retry-all-errors','-C','-','-A',UA['user-agent'],'-o','siga.csv','https://dadosabertos.aneel.gov.br/dataset/6d90b77c-c5f5-4d81-bdec-7bc619494bb9/resource/11ec447d-698d-4ab8-977f-b424d5deee6a/download/siga-empreendimentos-geracao.csv']); 
-try: b=open('siga.csv','rb').read(); print(b[:900]); sv('siga.csv',b)
-except Exception as e: print(e)
-Q=['[out:json][timeout:280];area["ISO3166-1"="BR"][admin_level=2]->.a;(nwr["power"="plant"](area.a););out tags center;',
-'[out:json][timeout:280];area["ISO3166-1"="BR"][admin_level=2]->.a;(nwr["landuse"="industrial"]["name"](area.a);nwr["man_made"="works"]["name"](area.a);nwr["industrial"]["name"](area.a););out tags center;',
-'[out:json][timeout:280];area["ISO3166-1"="BR"][admin_level=2]->.a;(nwr["power"="generator"]["generator:source"~"biomass|gas|oil|diesel|coal|waste|biogas|hydro"](area.a););out tags center;']
-for i,q in enumerate(Q):
-    for s in ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']:
-        b=g(s,p.urlencode({'data':q}).encode(),n=2)
-        if b and b[:1]==b'{': sv(f'osm{i}.json',b); break
+import subprocess, json, gzip, urllib.request as u, time
+def r(*a): print(a[:4]); subprocess.run(a,check=True)
+r('sudo','apt-get','install','-yq','osmium-tool')
+r('curl','-sSfL','--retry','6','--retry-all-errors','-C','-','-o','br.pbf','https://download.geofabrik.de/south-america/brazil-latest.osm.pbf')
+r('osmium','tags-filter','br.pbf','nwr/power=plant,generator','nwr/man_made=works','nwr/industrial','nwr/landuse=industrial','nwr/building=industrial','nwr/name=*Usina*,*usina*,*UTE*,*Aterro*,*aterro*','-o','f.pbf','-O')
+r('osmium','export','f.pbf','-f','geojsonseq','-o','f.seq','-O','--add-unique-id=type_id')
+import re
+o=[]
+for l in open('f.seq',encoding='utf8'):
+    d=json.loads(l.strip('\x1e\n')); p=d['properties']; g=d['geometry']
+    if not (p.get('name') or p.get('operator') or p.get('power')): continue
+    if p.get('generator:source')=='solar' and not p.get('name'): continue
+    if p.get('power')=='generator' and p.get('generator:source')=='wind' and not p.get('name'): continue
+    if p.get('highway') or p.get('railway') or p.get('public_transport') or p.get('route'): continue
+    c=[]
+    def w(x):
+        if isinstance(x[0],(int,float)): c.append(x)
+        else: [w(y) for y in x]
+    w(g['coordinates']); X=[z[0] for z in c]; Y=[z[1] for z in c]
+    o.append([d.get('id'),round(sum(Y)/len(Y),5) if len(c)==1 else round((min(Y)+max(Y))/2,5),round((min(X)+max(X))/2,5),round(max(max(Y)-min(Y),max(X)-min(X))*111,2),{k:v for k,v in p.items() if k in('name','operator','owner','power','industrial','man_made','landuse','building','plant:source','generator:source','plant:output:electricity','alt_name','official_name','short_name','product','old_name') or 'aneel' in k.lower() or k.startswith('ref')}])
+print(len(o)); open('s/osm.json.gz','wb').write(gzip.compress(json.dumps(o,ensure_ascii=False).encode()))
+for i in range(4):
+    try:
+        b=u.urlopen(u.Request('https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&intrarregiao=municipio&qualidade=intermediaria',headers={'accept':'application/json'}),timeout=200).read(); b=gzip.decompress(b) if b[:2]==b'\x1f\x8b' else b; open('s/ibge.json.gz','wb').write(gzip.compress(b)); print('ibge',len(b)); break
+    except Exception as e: print('ibge',e); time.sleep(20)
