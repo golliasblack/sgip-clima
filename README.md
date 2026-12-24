@@ -37,13 +37,28 @@ A lista pública fica em `cameras.json`. Com uma chave grátis da Windy Webcams 
 - Não há recuperação de senha. Se o master perder a dele, os dados privados se perdem.
 - Não cadastre dados da empresa sem autorização.
 
+## Atualização a cada 10 minutos
+O cron do GitHub atrasa ou pula execuções. Para um ritmo firme, crie em *Settings > Environments* um ambiente chamado `ritmo` com **Wait timer** de 10 minutos. Cada execução (cerca de 1 minuto) agenda a próxima, que espera sem ocupar máquina. Há uma trava: sem o tempo de espera configurado, o ciclo não se repete. Depois de criar, rode uma vez em *Actions > Coletar dados e avisar > Run workflow*.
+
 ## Como a falta de energia é prevista
-- **Partida:** média do Brasil em 2025 (ANEEL), 9,30 horas e 4,66 interrupções por consumidor no ano, ou 10,6 clientes sem luz em cada 10 mil a qualquer momento.
-- **Clima por hora:** rajada, chuva, CAPE, trovoada e calor, numa malha de 1 grau, renovada a cada 3 horas. Cada hora herda parte do tempo ruim das duas anteriores.
-- **Aprendizado:** a cada coleta, o modelo compara com os clientes sem luz publicados por Enel (SP, RJ, CE), CPFL e RGE e reajusta os pesos (regressão de Poisson bayesiana). A Copel entra no mapa, mas não no treino, porque não informa o total de clientes.
-- **Placar:** o erro é medido em dados que o modelo ainda não tinha visto e aparece em *Fontes e limites*.
-- **Níveis:** atenção a partir de 3 vezes o comum, alto 6, crítico 12.
-- **Limite:** não prevê defeito em transformador, poda ou manobra de uma rua.
+1. **Média do município.** Interrupções registradas na ANEEL de novembro de 2025 a outubro de 2026 (`municipios.json`).
+2. **Clima.** Árvores de decisão (LightGBM, `modelo.json`) com rajada, chuva acumulada, CAPE, índice de levantamento, trovoada, calor, umidade, pressão, solo, hora e uma curva de fragilidade mecânica de poste, cabo e árvore. Treino: 60 células de 1 grau, 437 mil horas de 2026.
+3. **Raios.** O sensor GLM do GOES-19 substitui a trovoada prevista na hora atual.
+4. **Medição ao vivo.** Clientes sem luz de Enel, CPFL, RGE, Cemig e Copel corrigem as próximas horas. O peso cai com o horizonte. Cada empresa tem um fator de calibração.
+
+| Teste em setembro e outubro de 2026 | Variação explicada |
+|---|---|
+| Modelo anterior | 2,9% |
+| Poisson linear com física | 15,6% |
+| Reservatório quântico simulado, 8 qubits | 14,8% (versão clássica do mesmo tamanho: 16,0%) |
+| Rede neural | 25,3% |
+| LightGBM, só clima | 27,6% |
+| LightGBM + medição, 6 h antes | 43% |
+| LightGBM + medição, 1 h antes | 85% |
+
+Em julho e agosto, com poucas tempestades, só o clima explicou cerca de 9%. O teste usou previsões de curtíssimo prazo arquivadas; 24 a 48 horas antes, o acerto real será menor. O placar ao vivo por horizonte fica em *Fontes e limites*.
+
+**Oscilação de tensão (VTCD):** método das posições de falta na rede do ONS (`curto.js`), com matriz de impedâncias e usinas síncronas, somado às faltas de média tensão da região. As premissas estão marcadas no código. Não há medição pública para validar.
 
 ## Cálculos (`calculos.js`)
 - **Térmica do condutor:** balanço térmico em regime permanente, método IEEE 738.
