@@ -3,3 +3,8 @@ lista de municípios com coordenadas (cidades.json), páginas das distribuidoras
 Licença: https://www.apache.org/licenses/LICENSE-2.0
 
 Interrupções de energia: ANEEL, Portal de Dados Abertos, Open Database License (ODbL). municipios.json é uma base derivada, sob a mesma licença.
+
+Dados incluidos no repositorio
+- usinas.json: cadastro SIGA da ANEEL (dados abertos), organizado a partir do indice do projeto Geowatch (ODbL 1.0). Este arquivo segue a ODbL 1.0.
+- regional.json: linhas de 69 a 230 kV, (c) colaboradores do OpenStreetMap, ODbL 1.0, a partir da selecao do projeto Geowatch. Este arquivo segue a ODbL 1.0. https://www.openstreetmap.org/copyright
+- icones.js: desenhos proprios do SGIP Clima.

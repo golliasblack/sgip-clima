@@ -28,6 +28,14 @@ Outros canais, só para as linhas privadas:
 | WhatsApp | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_PARA` e `WHATSAPP_MODELO`. Precisa de conta WhatsApp Business e modelo aprovado |
 | GitHub | Variável (não segredo) `AVISAR_ISSUE` = `true` |
 
+## Telas
+- **Cidade:** risco hora a hora, faltas medidas nas últimas 24 h, linhas e usinas por perto.
+- **Agora:** faltas, alertas, raios, rios e usinas com restrição.
+- **Usinas:** cadastro da ANEEL a partir de 1 MW, com disponibilidade e geração horária do ONS.
+- **Malha:** rede do ONS por tensão ou por risco, e rede regional de 69 a 220 kV do OpenStreetMap.
+
+`usinas.json` e `regional.json` são retratos de dezembro de 2026 e não se atualizam sozinhos. Créditos e licenças em `NOTICE`.
+
 ## Câmeras
 A lista pública fica em `cameras.json`. Com uma chave grátis da Windy Webcams no segredo `WINDY_KEY`, o robô acrescenta as câmeras do Brasil que ela tem.
 

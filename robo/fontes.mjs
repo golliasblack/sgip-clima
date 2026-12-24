@@ -45,7 +45,9 @@ export function linhasONS(js, cc = false) {
 /* Curva de carga horária real: média de cada hora nos últimos 14 dias publicados, dividida pelo pico */
 export function curvaONS(csv) {
   const L = csv.trim().split(/\r?\n/).slice(1).map((r) => r.split(";")).filter((r) => /SUDESTE/i.test(r[1]) && +r[3] > 0).slice(-336); if (L.length < 168) throw new Error("curva incompleta");
-  const s = Array(24).fill(0), n = Array(24).fill(0); for (const r of L) { const h = +r[2].slice(11, 13); s[h] += +r[3]; n[h]++; } const m = s.map((x, i) => x / n[i]), p = Math.max(...m); if (m.some((x) => !(x > 0))) throw new Error("curva com horas vazias"); return { v: m.map((x) => +(x / p).toFixed(4)), ate: L.at(-1)[2].slice(0, 10) };
+  const s = Array(24).fill(0), n = Array(24).fill(0); for (const r of L) { const h = +r[2].slice(11, 13); s[h] += +r[3]; n[h]++; } const m = s.map((x, i) => x / n[i]), p = Math.max(...m); if (m.some((x) => !(x > 0))) throw new Error("curva com horas vazias");
+  const reg = {}; for (const r of csv.trim().split(/\r?\n/).slice(-400)) { const c = r.split(";"), k = c[0]?.trim(); if (["N", "NE", "S", "SE"].includes(k) && +c[3] > 0 && !(reg[k]?.[0] > c[2])) reg[k] = [c[2], Math.round(+c[3])]; }
+  return { reg, v: m.map((x) => +(x / p).toFixed(4)), ate: L.at(-1)[2].slice(0, 10) };
 }
 /* ---------- distribuidoras. Formato dos dados conforme o projeto Geowatch (Apache 2.0) ---------- */
 const brT = (s) => { const m = String(s).match(/(\d\d)\/(\d\d)\/(\d{4})\D+(\d\d):(\d\d)/); if (m) return Date.parse(`${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:00-03:00`); const t = Date.parse(/Z|[+-]\d\d:?\d\d$/.test(s) ? s : s + "-03:00"); return Number.isFinite(t) ? t : null; };
@@ -59,9 +61,30 @@ export function cemig(txt, hora, cidades, total) { const d = JSON.parse(txt).dad
 export function metar(txt) { return JSON.parse(txt).filter((x) => /^S[BDNISW]/.test(x.icaoId) && x.temp != null).map((x) => [+x.lat.toFixed(3), +x.lon.toFixed(3), x.temp, Math.round((x.wgst ?? x.wspd ?? 0) * 1.852), x.obsTime * 1000, String(x.name || x.icaoId).split(",")[0]]); }
 /* Usinas síncronas (hídrica, térmica e nuclear) com 30 MW ou mais: cruza o cadastro de potência com as coordenadas do SINDAT */
 const nomeU = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/^US[IE]?\s+/, "").replace(/\b(UHE|UTE|UTN|PCH|USINA)\b/g, " ").replace(/\s[A-Z]{2}(\/[A-Z]{2})?\s*$/, "").replace(/[^A-Z0-9]/g, "");
+export function usinasCadastro(csv, cad) {
+  const L = csv.trim().split(/\r?\n/), h = L[0].split(";"), k = (n) => h.indexOf(n), p = new Map(), pos = new Map(cad.u.map((u) => [u[0], u])), nome = new Map(cad.u.filter((u) => u[2] < 3).map((u) => [nomeU(u[1]), u])); let fora = 0;
+  for (const r of L.slice(1)) { const c = r.split(";"); if (c[k("dat_desativacao")]?.trim() || !/HIDRO|T.RMICA|NUCLEAR/i.test(c[k("nom_tipousina")])) continue; const mw = +c[k("val_potenciaefetiva")] || 0, u = pos.get(ceg(c[k("ceg")])) || nome.get(nomeU(c[k("nom_usina")])); if (u) p.set(u, (p.get(u) || 0) + mw); else fora += mw; }
+  return { lista: [...p].filter((x) => x[1] >= 30).map(([u, mw]) => [u[6], u[7], Math.round(mw)]), fora: Math.round(fora) };
+}
 export function usinas(csv, gis) {
   const L = csv.trim().split(/\r?\n/), h = L[0].split(";"), k = (n) => h.indexOf(n), p = new Map(); for (const r of L.slice(1)) { const c = r.split(";"); if (c[k("dat_desativacao")]?.trim() || !/HIDRO|T.RMICA|NUCLEAR/i.test(c[k("nom_tipousina")])) continue; const n = nomeU(c[k("nom_usina")]); p.set(n, (p.get(n) || 0) + (+c[k("val_potenciaefetiva")] || 0)); }
   const g = gis.features.filter((f) => f.geometry && f.attributes.NOMELONGO).map((f) => [nomeU(f.attributes.NOMELONGO), f.geometry.y, f.geometry.x]), o = []; let fora = 0;
   for (const [n, mw] of p) { if (mw < 30) continue; const x = g.find((q) => q[0] === n) || g.find((q) => n.length > 4 && (q[0].startsWith(n) || n.startsWith(q[0]) && q[0].length > 4)); if (x) o.push([+x[1].toFixed(4), +x[2].toFixed(4), Math.round(mw)]); else fora += mw; }
   return { lista: o, fora: Math.round(fora) };
+}
+/* ---------- geração por usina (ONS) ---------- */
+const ceg = (s) => String(s).match(/\.(\d{6,})-/)?.[1] || null, csvL = (t) => t.replace(/^\uFEFF/, "").split(/\r?\n/).slice(1).filter(Boolean).map((r) => r.split(";"));
+/* Últimas 24 horas publicadas por usina ou conjunto, e potência disponível na última hora */
+export function geracao(gen, disp) {
+  const h = new Map(); let ult = ""; for (const r of csvL(gen)) if (r[0] > ult) ult = r[0]; const ini = new Date(Date.parse(ult.replace(" ", "T") + "Z") - 23 * 36e5).toISOString().slice(0, 19).replace("T", " ");
+  const ts = Array.from({ length: 24 }, (_, i) => new Date(Date.parse(ini.replace(" ", "T") + "Z") + i * 36e5).toISOString().slice(0, 19).replace("T", " ")), ix = new Map(ts.map((t, i) => [t, i]));
+  for (const r of csvL(gen)) { const i = ix.get(r[0]); if (i == null) continue; const k = ceg(r[10]) || (r[5] === "Conjunto de Usinas" ? r[9].trim() : null), v = r[11] === "" ? NaN : +r[11]; if (!k || !Number.isFinite(v)) continue; let a = h.get(k); if (!a) h.set(k, a = Array(24).fill(null)); a[i] = +((a[i] || 0) + v).toFixed(1); }
+  const d = new Map(); let ud = ""; const D = csvL(disp); for (const r of D) if (r[9] > ud) ud = r[9]; for (const r of D) { if (r[9] !== ud) continue; const k = ceg(r[8]), v = r[11] === "" ? NaN : +r[11]; if (k && Number.isFinite(v)) d.set(k, +((d.get(k) || 0) + v).toFixed(1)); }
+  if (h.size < 100) throw new Error("geração incompleta"); return { t: ts, ate: ts[23], dispEm: ud, h: Object.fromEntries(h), d: Object.fromEntries(d) };
+}
+/* Nível dos rios: situação de cada estação do Serviço Geológico do Brasil (SACE) */
+export function rios(html) {
+  const o = []; for (const p of html.split('src="relatorio.php?').slice(1)) { const cor = p.match(/fillColor: "(#[0-9a-f]{6})"/i)?.[1].toLowerCase(), m = p.match(/bindTooltip\("([^"]+)"/), c = p.match(/bounds\.push\(\[([\d.-]+),\s*([\d.-]+)/); if (!cor || !m || !c) continue;
+    o.push([+(+c[1]).toFixed(4), +(+c[2]).toFixed(4), { "#ff0033": 4, "#ff9933": 3, "#ff6600": 2, "#00ff33": 0 }[cor] ?? 1, m[1].replace(/^[^-]+ - |^\d+ - | - WEB| \(\d+\)$/g, "").slice(0, 80)]); }
+  if (o.length < 10) throw new Error("SACE mudou o formato"); return o;
 }
