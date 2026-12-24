@@ -65,6 +65,8 @@ Outros canais, só para as linhas privadas:
 
 A rede das distribuidoras (13,8 a 138 kV) fica no ramo `mt`, em blocos de 0,25 grau, a partir da BDGD da ANEEL. Ela muda uma vez por ano: para atualizar, abra **Actions > Rede de distribuicao (manual) > Run workflow**.
 
+As posições erradas do cadastro de usinas foram corrigidas por `pesquisa/localizar_usinas.py`. O ponto original fica em `orig`, dentro de `usinas.json`. Para apontar outra, use **Informar posição certa** na tela da usina.
+
 `usinas.json` e `regional.json` são retratos de dezembro de 2026 e não se atualizam sozinhos. Créditos e licenças em `NOTICE`.
 
 ## Câmeras

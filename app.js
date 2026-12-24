@@ -82,10 +82,12 @@ async function carregarRede() { try { est.rede = await baixar("rede.json", 360);
 let usinas = [], ger = null, regional = null, regPerto = null;
 async function carregarUsinas() {
   try { const [c, g] = await Promise.all([fetch("usinas.json").then((r) => r.json()), baixar("geracao.json", 60).catch(() => null)]); ger = g; est.cadastro = c.origem;
-    usinas = c.u.map(([id, nm, t, uf, mun, mw, lat, lon, ano, reg, ser], i) => { const h = g?.h[ser] || g?.h[id] || null, disp = t < 3 ? g?.d[id] ?? null : null, f = disp == null ? 1 : disp / mw; return { i, id, nome: nm.replace(/\( +/g, "("), t, uf, mun, mw, lat, lon, ano, reg, ser, h, disp, conj: ser && ser !== id, e: f <= .01 ? "x" : f <= .8 ? "a" : "n" }; });
+    usinas = c.u.map(([id, nm, t, uf, mun, mw, lat, lon, ano, reg, ser], i) => { const h = g?.h[ser] || g?.h[id] || null, disp = t < 3 ? g?.d[id] ?? null : null, f = disp == null ? 1 : disp / mw; return { i, id, nome: nm.replace(/\( +/g, "("), t, uf, mun, mw, lat, lon, ano, reg, ser, h, disp, loc: c.loc?.[id], conj: ser && ser !== id, e: f <= .01 ? "x" : f <= .8 ? "a" : "n" }; });
   } catch (e) { console.error(e); usinas = []; est.usinasFalhou = true; } desenharUsinas(); telas();
 }
-function desenharUsinas() { por("usinas", usinas.map((u) => geo("Point", [u.lon, u.lat], { i: u.i, t: u.t, mw: u.mw, e: u.e }))); }
+function desenharUsinas() { const mesmo = new Map(); por("usinas", usinas.map((u) => {
+  /* várias usinas no mesmo ponto: abre em volta dele, uns 250 m, para dar para tocar em todas */
+  const k = u.lat + "_" + u.lon, q = mesmo.get(k) || 0; mesmo.set(k, q + 1); const r = q ? .0024 * Math.ceil(q / 6) : 0, g = q * Math.PI / 3; return geo("Point", [u.lon + r * Math.cos(g), u.lat + r * Math.sin(g)], { i: u.i, t: u.t, mw: u.mw, e: u.e, p: u.loc?.[0] === "a" ? 1 : 0 }); })); }
 /* Linhas de 69 a 230 kV: traçado do OpenStreetMap, baixado só quando alguém pede */
 let pedeReg = null;
 /* Rede de distribuição (ANEEL, BDGD): blocos de 0,25 grau, baixados conforme a pessoa aproxima o mapa */
@@ -156,7 +158,7 @@ try {
         { id: "fogo", type: "symbol", source: "fogo", layout: { "icon-image": "fogo", "icon-size": tamanho(.35, .6, .9), "icon-allow-overlap": true } },
         { id: "se", type: "symbol", source: "se", minzoom: 7.500, layout: { "icon-image": ["concat", "se|", ["get", "f"]], "icon-size": tamanho(.4, .68, 1), "symbol-sort-key": ["-", 0, ["get", "kv"]] } },
         { id: "semt", type: "symbol", source: "semt", minzoom: 10, layout: { "icon-image": ["concat", "se|", ["get", "f"]], "icon-size": .8, "symbol-sort-key": ["-", 0, ["get", "kv"]] } },
-        { id: "usinas", type: "symbol", source: "usinas", layout: { "icon-image": ["concat", "us|", ["get", "t"], "|", ["get", "e"]], "icon-size": tamanho(.6, .75, 1), "icon-padding": 1, "symbol-sort-key": ["-", 0, ["get", "mw"]] } },
+        { id: "usinas", type: "symbol", source: "usinas", layout: { "icon-image": ["concat", "us|", ["get", "t"], "|", ["get", "e"]], "icon-size": tamanho(.6, .75, 1), "icon-padding": 1, "symbol-sort-key": ["-", 0, ["get", "mw"]] }, paint: { "icon-opacity": ["case", ["==", ["get", "p"], 1], .6, 1] } },
         { id: "rios", type: "symbol", source: "rios", layout: { "icon-image": ["concat", "rio|", ["get", "q"]], "icon-size": tamanho(.55, .75, 1), "symbol-sort-key": ["-", 0, ["get", "q"]] } },
         { id: "cam", type: "symbol", source: "cam", minzoom: 6, layout: { "icon-image": "cam", "icon-size": tamanho(.6, .75, 1) } },
         { id: "faltas", type: "symbol", source: "faltas", filter: [">=", ["get", "n"], ["step", ["zoom"], 300, 5, 50, 6.500, 1]], layout: { "icon-image": ["get", "icone"], "icon-anchor": "bottom", "icon-size": tamanho(.85, .95, 1.100), "icon-padding": 0, "symbol-sort-key": ["-", 0, ["get", "n"]] } }
@@ -397,6 +399,10 @@ function telaUsinas() {
   $("#fu").oninput = (e) => { filtroU = e.target.value; clearTimeout(telaUsinas.t); telaUsinas.t = setTimeout(() => { telaUsinas(); const i = $("#fu"); i.focus(); i.setSelectionRange(filtroU.length, filtroU.length); }, 250); };
 }
 const dataH = (t) => `${t.slice(8, 10)}/${t.slice(5, 7)} às ${t.slice(11, 13)}h`, SIS = { N: "Norte", NE: "Nordeste", S: "Sul", SE: "Sudeste e Centro-Oeste" };
+function textoLocal(u) {
+  const l = u.loc; if (!l) return ""; if (l[0] !== "a") return `<p class="dica">Posição corrigida: o cadastro da ANEEL apontava ${n(l[1], l[1] < 10 ? 1 : 0)} km fora. ${{ o: "Local conferido no OpenStreetMap.", d: "Local do ponto de conexão no cadastro da distribuidora.", v: "Local estimado pelas usinas vizinhas do mesmo parque." }[l[0]]}</p>`;
+  return `<p class="alerta">Posição aproximada. ${l[1] === "m" ? `O ponto do cadastro da ANEEL cai fora do município informado, ${esc(u.mun)}.` : "O cadastro da ANEEL aponta o centro da cidade, e não o local da usina."}</p>`;
+}
 function abrirUsina(i, voar) {
   const u = usinas[i]; if (!u) return; const D = detalhe(), k = u.h ? u.h.findLastIndex((x) => x != null) : -1, g = k < 0 ? null : u.h[k], c = maisPerto(u.lat, u.lon), ls = linhasPerto(u, 30), S = est.pub?.sistema, dem = S && S.r[u.reg] && Date.now() - S.t < 2 * 36e5 ? [hm(S.t), S.r[u.reg][0]] : est.pub?.curva?.reg?.[u.reg] ? [dataH(est.pub.curva.reg[u.reg][0]), est.pub.curva.reg[u.reg][1]] : null, dl = (t, v, x = "") => `<div><dt>${t}</dt><dd>${v}${x ? `<small>${x}</small>` : ""}</dd></div>`;
   if (mostra.size) { mostra = new Set(); filtrarLinhas(); } if (voar) mapa?.flyTo({ center: [u.lon, u.lat], zoom: Math.max(mapa.getZoom(), 11) });
@@ -404,7 +410,8 @@ function abrirUsina(i, voar) {
     <dl>${dl("Potência", mwT(u.mw), "cadastro da ANEEL")}${u.disp != null ? dl("Disponível", mwT(u.disp), dataH(ger.dispEm)) : ""}${g != null ? dl(u.conj ? "Geração do conjunto" : "Gerando", mwT(g), dataH(ger.t[k])) : ""}${u.ano ? dl("Em operação desde", u.ano) : ""}${dem ? dl("Consumo da região", mwT(dem[1]), `${SIS[u.reg]}, ${dem[0]}`) : ""}</dl>
     ${u.h ? `<div data-ger>${grafico(u.conj ? "Geração do conjunto, 24 h" : "Geração em 24 h", "MW", u.h, u.mw < 100 ? 1 : 0, TIPOS[u.t][1], true, null, [ger.t[0].slice(11, 13) + "h", ger.t[12].slice(11, 13) + "h", ger.t[23].slice(11, 13) + "h"])}</div>${u.conj ? "<p class='dica'>O ONS publica a geração somada das usinas deste conjunto.</p>" : ""}` : "<p class='dica'>O ONS não publica a geração desta usina.</p>"}
     ${ls.length ? `<h2 class="h">Linhas a até 30 km</h2><button type="button" class="leve larga" data-linhas></button>${listar(ls.slice(0, 5).map(([l, d]) => itemLinha(l, `, a ${n(d)} km`)))}` : ""}
-    <div class="botoes">${c ? `<button type="button" data-cid="${c.id}">Previsão em ${esc(c.nome)}</button>` : ""}<a target="_blank" rel="noopener" href="https://www.google.com/maps/@${u.lat},${u.lon},15z/data=!3m1!1e3">Google Maps</a></div></div>`;
+    ${textoLocal(u)}
+    <div class="botoes">${c ? `<button type="button" data-cid="${c.id}">Previsão em ${esc(c.nome)}</button>` : ""}<a target="_blank" rel="noopener" href="https://github.com/${REPO}/issues/new?title=${encodeURIComponent(`Posição da usina ${u.nome} (${u.id})`)}&body=${encodeURIComponent("Latitude e longitude corretas: ")}">Informar posição certa</a><a target="_blank" rel="noopener" href="https://www.google.com/maps/@${u.lat},${u.lon},15z/data=!3m1!1e3">Google Maps</a></div></div>`;
   D.centro = [u.lat, u.lon]; botaoLinhas(D, ls.map((x) => x[0])); const G = D.querySelector("[data-ger]"); if (G) ligar(G, { t: ger.t.map((t) => t.replace(" ", "T").slice(0, 16)) });
 }
 const RIO = ["Normal", "Sem classificação", "Acima da cota de alerta", "Acima da cota de alerta", "Acima da cota de inundação"];
