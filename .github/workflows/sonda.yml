@@ -4,22 +4,15 @@ permissions: { contents: read }
 jobs:
   sonda:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages pyogrio shapely numpy pandas geopandas pyarrow
       - run: |
-          pip install -q --break-system-packages pyogrio shapely numpy pandas 2>&1 | tail -1
-          mkdir -p /tmp/w && cd /tmp/w
-          time curl -sSL --retry 5 --retry-all-errors -o e.zip https://www.arcgis.com/sharing/rest/content/items/32a52a0b29df4b82b9e63362bc927267/data
-          ls -la e.zip; head -c 200 e.zip | xxd | head -3; unzip -q e.zip; ls; du -sh *.gdb
-          cat > s.py <<'P'
-          import pyogrio as o, glob, time, pandas as pd
-          g=glob.glob('*.gdb')[0]; L=[x[0] for x in o.list_layers(g)]; print(L)
-          for k in ['CTMT','SSDMT','SSDAT','SUB','CTAT','UNTRAT','BASE','BAR']:
-              if k in L: i=o.read_info(g,layer=k); print('##',k,i['features'],i['geometry_type'],i['crs'],list(i['fields']))
-          c=o.read_dataframe(g,layer='CTMT',read_geometry=False); print(c.head(3).to_dict('records')); print(c.TEN_NOM.value_counts())
-          s=o.read_dataframe(g,layer='SUB',read_geometry=False); print(s.head(5).to_dict('records'),len(s)); print(s[s.NOME.astype(str).str.contains('RESEND|ITATIA|PORTO REAL|FUNIL|CANAL',case=False)].to_dict('records'))
-          t=time.time(); a=o.read_dataframe(g,layer='SSDAT',read_geometry=False); print(a.head(2).to_dict('records')); print(time.time()-t)
-          if 'CTAT' in L: x=o.read_dataframe(g,layer='CTAT',read_geometry=False); print(x.head(2).to_dict('records')); print(x.TEN_NOM.value_counts())
-          t=time.time(); m=o.read_dataframe(g,layer='SSDMT',columns=['CTMT','SUB'] ,max_features=200000); print(len(m),time.time()-t,m.geometry.iloc[0].wkt[:200],m.geometry.iloc[0].geom_type)
+          python3 distribuicao/extrair.py 32a52a0b29df4b82b9e63362bc927267 Enel_RJ_383_2025-12-31_V11_20260827-0133 saida
+          python3 - <<'P'
+          import json
+          d=json.load(open('saida/383.json')); c=d['cel']; s=sorted((len(json.dumps(v,ensure_ascii=False)),k) for k,v in c.items()); print(s[-5:],len(s)); r=c.get('-90_-178'); print(r and (r['s'],r['c'][:60])); print([v for z in c.values() for v in z['c'] if v[3]][:20])
           P
-          python3 s.py; ogrinfo --version || true
+      - uses: actions/upload-artifact@v4
+        with: { name: mt, path: saida }
