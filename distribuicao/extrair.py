@@ -4,7 +4,7 @@ import sys, os, glob, json, subprocess, shutil, time, collections
 import numpy as np, shapely, pyogrio, pandas as pd
 import re
 TTEN = dict(zip(range(28, 100), [3848, 3985, 4160, 4200, 4207, 4368, 4560, 5000, 6000, 6600, 6930, 7960, 8670, 11400, 11900, 12000, 12600, 12700, 13200, 13337, 13530, 13800, 13860, 14140, 14190, 14400, 14835, 15000, 15200, 19053, 19919, 21000, 21500, 22000, 23000, 23100, 23827, 24000, 24200, 25000, 25800, 27000, 30000, 33000, 34500, 36000, 38000, 40000, 44000, 45000, 45400, 48000, 60000, 66000, 69000, 72500, 88000, 88200, 92000, 100000, 120000, 121000, 123000, 131600, 131630, 131635, 138000, 145000, 230000, 345000, 500000, 750000]))
-P = 1e5; TOL = 6e-5; CEL = 4
+P = 1e5; TOL = 8e-5; CEL = 4
 def kv(c):
     try: return round(TTEN.get(int(float(c)), 0) / 1000, 1)
     except (ValueError, TypeError): return 0
@@ -53,7 +53,7 @@ def main(item, titulo, saida):
         if not len(c): continue
         cs = np.array([str(v) for v in c]); o = np.argsort(cs, kind="stable"); cs, x = cs[o], x[o]; ini = np.flatnonzero(np.r_[True, cs[1:] != cs[:-1]]); fim = np.r_[ini[1:], len(cs)]
         for a, b in zip(ini, fim):
-            info = C.get((t, cs[a])) or [cs[a] if cs[a] not in ("None", "0") else "", "", 0]; m = shapely.line_merge(shapely.multilinestrings(x[a:b])); m = shapely.simplify(shapely.get_parts(m), TOL); ix = {}
+            info = C.get((t, cs[a])) or [cs[a] if t == "CTMT" and cs[a] not in ("None", "0") else "", "", 0]; m = shapely.line_merge(shapely.multilinestrings(x[a:b])); m = shapely.simplify(shapely.get_parts(m), TOL); ix = {}
             q, qi = shapely.get_coordinates(m, return_index=True)
             if not len(q): continue
             bons = (q[:, 0] > -75) & (q[:, 0] < -28) & (q[:, 1] > -35) & (q[:, 1] < 6.5)
@@ -66,12 +66,15 @@ def main(item, titulo, saida):
                 u0 = u - 1 if muda[u] else u; pt = z[u0:w]
                 if len(pt) < 2: continue
                 K = f"{ce[u][0]}_{ce[u][1]}"; Z = cel[K]
-                if K not in ix: ix[K] = len(Z["c"]); Z["c"].append(info + [1 if t == "CTAT" else 0])
+                if K not in ix:
+                    e = info + [1 if t == "CTAT" else 0]
+                    if not e[0] and e in Z["c"]: ix[K] = Z["c"].index(e)
+                    else: ix[K] = len(Z["c"]); Z["c"].append(e)
                 Z["l"].append([ix[K], poli(pt)]); nv += len(pt)
     if len(S) and "geometry" in S:
         T = S[S.geometry.notna()]; ct = shapely.centroid(T.geometry.values)
         for r, p in zip(T.itertuples(), ct):
-            if p.is_empty: continue
+            if p.is_empty or not kS.get(str(r.COD_ID)): continue  # sem barra nem alimentador: em geral é instalação de cliente
             K = f"{int(np.floor(p.y * CEL))}_{int(np.floor(p.x * CEL))}"; cel[K]["s"].append([txt(r.NOME), round(p.y, 5), round(p.x, 5), sorted(kS.get(str(r.COD_ID), []), reverse=True), emp])
     os.makedirs(saida, exist_ok=True); cod = re.search(r"_(\d+)_\d{4}-", titulo).group(1); json.dump({"emp": emp, "ano": ano, "km": {f"{a}|{b}": round(v) for (a, b), v in km.items()}, "seg": seg, "cel": cel}, open(f"{saida}/{cod}.json", "w"), ensure_ascii=False, separators=(",", ":"))
     print(f"{emp}: {tam/1e6:.0f} MB, {seg} trechos, {nv} vértices, {len(cel)} blocos, {os.path.getsize(f'{saida}/{cod}.json')/1e6:.1f} MB, {time.time()-t0:.0f} s, km {dict(km)}"); shutil.rmtree("gdb", ignore_errors=True); return g
