@@ -125,7 +125,7 @@ try {
   mapa.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right"); mapa.addControl(new maplibregl.GeolocateControl({}), "top-right");
   mapa.fitBounds([[-74, -34], [-34, 5.5]], { ...VISTA, animate: false });
   for (const p of pontos) { const b = document.createElement("button"); b.type = "button"; b.className = "pt"; b.innerHTML = "<i></i>"; b.onclick = (e) => { e.stopPropagation(); const c = maisPerto(p.lat, p.lon); abrirLugar(c && c.km < 30 ? c : p); }; p.el = b; new maplibregl.Marker({ element: b }).setLngLat([p.lon, p.lat]).addTo(mapa); }
-  mapa.on("load", () => { desenharRede(); pintar(); marcarCidade(); }); mapa.on("zoomend", arrumar); mapa.on("resize", arrumar);
+  mapa.on("load", () => { desenharRede(); pintar(); pintarFontes(); marcarCidade(); }); mapa.on("zoomend", arrumar); mapa.on("resize", arrumar);
   const TOQUE = ["cam", "faltas", "se", "ltC", "avisosF"]; for (const k of TOQUE) { mapa.on("mouseenter", k, () => { mapa.getCanvas().style.cursor = "pointer"; }); mapa.on("mouseleave", k, () => { mapa.getCanvas().style.cursor = ""; }); }
   mapa.on("click", (e) => {
     const r = 4, f = mapa.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: TOQUE }).sort((a, b) => TOQUE.indexOf(a.layer.id) - TOQUE.indexOf(b.layer.id))[0], k = f?.layer.id;
