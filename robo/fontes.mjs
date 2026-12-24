@@ -88,3 +88,23 @@ export function rios(html) {
     o.push([+(+c[1]).toFixed(4), +(+c[2]).toFixed(4), { "#ff0033": 4, "#ff9933": 3, "#ff6600": 2, "#00ff33": 0 }[cor] ?? 1, m[1].replace(/^[^-]+ - |^\d+ - | - WEB| \(\d+\)$/g, "").slice(0, 80)]); }
   if (o.length < 10) throw new Error("SACE mudou o formato"); return o;
 }
+/* ---------- ONS ao vivo: balanço do sistema, minuto a minuto ---------- */
+export function sistema(txt) {
+  const j = JSON.parse(txt), R = { SE: "sudesteECentroOeste", S: "sul", NE: "nordeste", N: "norte" }, r = {}, g = [0, 0, 0, 0, 0, 0], a = (x) => +x || 0;
+  for (const [k, nome] of Object.entries(R)) { const o = j[nome], x = o.geracao; if (!(o.cargaVerificada > 0)) throw new Error("balanço incompleto"); r[k] = [Math.round(o.cargaVerificada), Math.round(x.total), Math.round(a(o.importacao) - a(o.exportacao))]; [a(x.hidraulica) + a(x.itaipu50HzBrasil) + a(x.itaipu60Hz), a(x.termica), a(x.nuclear), a(x.eolica), a(x.solar), a(x.mmgd)].forEach((v, i) => { g[i] += v; }); }
+  const t = Date.parse(j.Data); if (!t) throw new Error("balanço sem hora"); return { t, g: g.map(Math.round), r };
+}
+/* ---------- ONS: carga por estado a cada meia hora, verificada e programada ---------- */
+export const AREAS = { RJ: "RJ", SP: "SP", MG: "MG", ES: "ES", GO: "GO", DF: "DF", MT: "MT", MS: "MS", AC: "AC", RO: "RO", PR: "PR", SC: "SC", RS: "RS", BA: "BASE", SE: "BASE", AL: "ALPE", PE: "ALPE", PB: "PBRN", RN: "PBRN", CE: "CE", PI: "PI", PA: "PA", MA: "MA", TO: "TON", AM: "AM", AP: "AP", RR: "RR" };
+export function cargaArea(ver, prog, antes = []) {
+  const m = new Map(antes.map((x) => [x[0], x])), P = new Map(JSON.parse(prog).map((x) => [x.din_referenciautc, +x.val_cargaglobalprogramada]));
+  for (const x of JSON.parse(ver)) { const v = +x.val_cargaglobal, p = P.get(x.din_referenciautc); if (v > 0 && p > 0) m.set(Date.parse(x.din_referenciautc) / 6e4, [Date.parse(x.din_referenciautc) / 6e4, Math.round(v), Math.round(p)]); }
+  return [...m.values()].sort((a, b) => a[0] - b[0]).slice(-384);
+}
+const mediana = (a) => { const s = [...a].sort((x, y) => x - y), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
+/* Queda atípica: mais de 10% abaixo do desvio habitual da última semana e a mais de 4 desvios. Regra medida em pesquisa/carga_estado.py */
+export function quedaCarga(s) {
+  if (s.length < 49) return { d: null, z: null, al: false }; const x = s.map(([, v, p]) => Math.max(-.6, Math.min(.6, Math.log(v / p)))), a = x.slice(0, -1).slice(-336), m = mediana(a), dm = mediana(a.map((y) => Math.abs(y - m))), q = x.at(-1) - m, z = q / (1.48 * dm + .01);
+  return { d: +(100 * (Math.exp(q) - 1)).toFixed(1), z: +z.toFixed(1), al: q < -.1 && z < -4 };
+}
+export function cemigDetalhe(txt, cidades) { const n = new Map((JSON.parse(txt).dados || []).map((x) => [chao(x.municipio), x])), o = {}; for (const c of cidades) { const x = c[2] === "MG" && n.get(chao(c[1])); if (x && +x.qtdClientesAfetados > 0) o[c[0]] = [+x.qtdeOcorrencias || 0, +x.equipes || 0, +((+x.clienteHoraInterrompido || 0) / x.qtdClientesAfetados).toFixed(1)]; } return o; }

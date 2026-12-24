@@ -1,10 +1,39 @@
 # SGIP Clima
 
-Risco de falta de energia hora a hora em qualquer cidade do Brasil, com clima, linhas de transmissão e dados públicos. Black and White, Technology Ahead of Time.
+**Saiba antes quando a energia pode faltar ou oscilar na sua cidade.**
 
-**Site:** https://golliasblack.github.io/sgip-clima/
+O SGIP Clima cruza tempo, raios, rede elétrica e faltas de energia em andamento para estimar o risco de cada município do Brasil, hora a hora, nas próximas 48 horas.
 
-Tudo roda no GitHub: o Pages serve o site e o Actions coleta os dados, treina o modelo e envia os alertas. Quem abre o link escolhe a cidade e já usa. Nome, cidade e linhas próprias ficam só no aparelho da pessoa.
+### [Abrir o SGIP Clima](https://golliasblack.github.io/sgip-clima/)
+
+É grátis e não pede cadastro. Escolha a cidade e use. Nome, cidade e linhas próprias ficam só no seu aparelho.
+
+## O que você encontra
+- **Risco de faltar energia** a cada hora, com a comparação entre o previsto e o que aconteceu.
+- **Risco de oscilação de tensão**, inclusive a forte, que desliga máquinas.
+- **Clientes sem luz agora**, por cidade, nas distribuidoras que publicam o dado: Enel, CPFL, RGE, Copel e Cemig.
+- **A rede no mapa**, de 800 kV a 13,8 kV, com subestações e alimentadores de 104 distribuidoras.
+- **Usinas**, com potência, disponibilidade e geração, e o consumo de cada região ao vivo.
+- **Raios, alertas da Defesa Civil, queimadas, rios e câmeras públicas.**
+
+## De onde vêm os dados
+| Assunto | Fonte |
+|---|---|
+| Faltas de energia, histórico | ANEEL |
+| Faltas de energia, agora | Enel, CPFL, RGE, Copel, Cemig |
+| Linhas, subestações, geração e consumo | ONS |
+| Rede de 13,8 a 138 kV e usinas | ANEEL (BDGD e SIGA), OpenStreetMap |
+| Previsão do tempo e medições | Open-Meteo, aeroportos (METAR) |
+| Raios | Satélite GOES-19, NOAA |
+| Alertas, queimadas e rios | Defesa Civil, INPE, Serviço Geológico do Brasil |
+
+**Limites:** é uma estimativa, não um aviso oficial. Não prevê defeito em transformador, poda ou manobra na sua rua. Em emergência, siga a Defesa Civil e a sua distribuidora.
+
+**Black and White**, Technology Ahead of Time. Todo o sistema roda no GitHub: o Pages serve o site, e o Actions coleta os dados e envia os alertas.
+
+---
+
+# Para quem administra
 
 ## Ligar os alertas no Telegram
 1. No Telegram, abra o **@BotFather**, envie `/newbot` e escolha um nome. Ele devolve um token.
