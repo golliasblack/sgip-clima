@@ -1,0 +1,20 @@
+name: Pesquisa
+on: { push: { branches: [teste] } }
+permissions: { contents: write }
+concurrency: { group: pesquisa, cancel-in-progress: true }
+jobs:
+  rodar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q pandas pyarrow requests duckdb lightgbm scikit-learn scipy
+      - run: mkdir -p saida && if git fetch --depth 1 origin dados-teste; then git archive FETCH_HEAD | tar x -C saida; fi
+      - run: python -u pesquisa/rodar.py
+      - if: always()
+        run: |
+          cd saida && rm -rf .git && git init -q -b dados-teste
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Resultados de pesquisa" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" dados-teste
