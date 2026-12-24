@@ -1,15 +1,10 @@
-import requests,duckdb,json
-S=requests.Session(); S.headers['User-Agent']='SGIP-Clima pesquisa (github.com/golliasblack/sgip-clima)'
-R=S.get('https://dadosabertos.aneel.gov.br/api/3/action/package_show',params=dict(id='interrupcoes-de-energia-eletrica-nas-redes-de-distribuicao'),timeout=90).json()['result']['resources']
-U={a:next(x['url'] for x in R if a in x['name'] and x['format']=='PARQUET') for a in('2025','2026')}
+import duckdb
+from baixar import baixar
+print(baixar())
 c=duckdb.connect()
-import subprocess,os
-os.makedirs('cache',exist_ok=True)
-for a,u in U.items():
-    if not os.path.exists(f'cache/{a}.parquet'):
-        for t in range(8):
-            if subprocess.run(['curl','-sSfL','-C','-','-o',f'cache/{a}.tmp',u]).returncode==0: os.rename(f'cache/{a}.tmp',f'cache/{a}.parquet'); break
-def q(t,s): print('\n##',t); print(c.sql(s).df().to_string()[:6000],flush=True)
+def q(t,s): 
+    try: print('\n##',t); print(c.sql(s).df().to_string()[:6000],flush=True)
+    except Exception as e: print('ERRO',str(e)[:300])
 f="'cache/2026.parquet'"
 q('meses 26',f"select date_trunc('month',DatInicioInterrupcao) m,count(*) n,count(distinct SigAgente) ag,count(distinct CodMunicipioIBGE) mu,sum(QtdConsumidoresAfetados) a from {f} group by 1 order by 1")
 q('tipo/causa',f"select DscFatoGeradorOrigem o,DscFatoGeradorTipo t,DscFatoGeradorCausa ca,count(*) n,sum(QtdConsumidoresAfetados) a from {f} group by all order by n desc limit 20")
