@@ -31,7 +31,7 @@ ca=c.sql(f"select mu,d,sum(a*{dur}/60.0) ch from e26 group by all").df(); json.d
 print(m.describe().to_string())
 # clima arquivado das previsões, nas 160 células com mais clientes
 P=dict(hourly='temperature_2m,relative_humidity_2m,precipitation,wind_gusts_10m,wind_direction_10m,cape,weather_code,surface_pressure,soil_moisture_0_to_7cm,lifted_index',wind_speed_unit='kmh',timezone='America/Sao_Paulo',start_date='2025-08-29',end_date='2026-10-31')
-top=c.sql("select cla,clo,t from ct order by t desc limit 156").df(); print('clientes cobertos',top.t.sum()/c.sql("select sum(t) from ct").fetchone()[0]); W=[]
+top=c.sql("select cla,clo,t from ct order by t desc limit 156").df(); print('clientes cobertos',top.t.sum()/float(c.sql('select sum(t) s from ct').df().s[0])); W=[]
 if os.path.exists('cache/clima.parquet'): W=[pd.read_parquet('cache/clima.parquet')]
 feitos=set() if not W else set(zip(W[0].cla,W[0].clo))
 for r in top.itertuples():
