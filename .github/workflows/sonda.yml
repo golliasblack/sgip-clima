@@ -1,0 +1,22 @@
+name: Sonda BDGD
+on: { push: { branches: [bdgd] } }
+permissions: { contents: read }
+jobs:
+  sonda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          df -h / | tail -1
+          python3 - <<'P'
+          import urllib.request as u, urllib.parse as p, json
+          def g(x):
+              return json.loads(u.urlopen(u.Request(x,headers={'user-agent':'sgip-clima (github.com/golliasblack/sgip-clima)'}),timeout=60).read())
+          B='https://www.arcgis.com/sharing/rest/search?f=json&num=100&'
+          vis={}
+          for q in ['ENEL RJ type:"File Geodatabase"','BDGD type:"File Geodatabase"','ENEL_RJ_383','owner:arcgis_aneel ENEL','aneel BDGD distribuidora']:
+              try:
+                  d=g(B+p.urlencode({'q':q})); print('##',q,d.get('total'))
+                  for r in d['results'][:12]: print(r['id'],r['owner'],r['type'],round(r['size']/1e6),'MB',r['title'],r.get('licenseInfo','') and str(r['licenseInfo'])[:120])
+              except Exception as e: print(q,e)
+          P
