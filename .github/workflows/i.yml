@@ -1,0 +1,14 @@
+name: Clima medido 2000-2025
+on: { push: { branches: [inmetz2] } }
+permissions: { contents: write }
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q --break-system-packages pandas pyarrow
+          curl -sSfL --retry 5 --retry-all-errors -o z.zip https://zenodo.org/api/records/19964979/files/METBRA25Y_zenodo_scaffold_v1.0.0.zip/content; python3 i.py
+      - run: |
+          cd s && git init -q -b inmet-dados && git config user.name bot && git config user.email bot@users.noreply.github.com && git add -A && git commit -qm dados && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" inmet-dados
