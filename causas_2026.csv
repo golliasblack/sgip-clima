@@ -1,0 +1,81 @@
+ca,q,af,dur
+interna;nao programada;proprias do sistema;falha de material ou equipamento,2877854,105590172.0,220.0
+interna;nao programada;meio ambiente;vento,1038255,92877425.0,227.0
+interna;nao programada;meio ambiente;arvore ou vegetacao,798203,69769302.0,216.0
+interna;nao programada;meio ambiente;descarga atmosferica,642349,41625047.0,286.0
+interna;nao programada;proprias do sistema;nao identificada,610706,80900947.0,137.0
+interna;nao programada;nao classificada;sem detalhamento,394399,27620036.0,137.0
+interna;nao programada;meio ambiente;animais,310280,19476917.0,175.0
+interna;nao programada;terceiros;defeito interno nao afetando outras unidades consumidoras,268530,539937.0,199.0
+interna;nao programada;proprias do sistema;sobrecarga,232680,15979472.0,165.0
+interna;nao programada;proprias do sistema;desligamento para manutencao emergencial,180993,25837206.0,119.0
+interna;nao programada;terceiros;interferencia de terceiros,151952,7220145.0,197.0
+interna;nao programada;meio ambiente;corrosao,148835,2235272.0,199.0
+interna;nao programada;terceiros;objeto na rede,100679,12234098.0,153.0
+interna;nao programada;meio ambiente;queima ou incendio,82063,3366801.0,253.0
+interna;nao programada;terceiros;abalroamento,68302,8903937.0,164.0
+interna;nao programada;falha operacional;servico mal executado,56025,2494794.0,191.0
+interna;nao programada;terceiros;nao identificada,50872,954790.0,332.0
+interna;nao programada;terceiros;roubo,41045,1142699.0,237.0
+interna;nao programada;meio ambiente;sem detalhamento,35619,4330864.0,115.0
+interna;nao programada;terceiros;acidente,28848,1854957.0,183.0
+interna;nao programada;terceiros;vento,24551,1290928.0,311.0
+interna;nao programada;falha operacional;erro de operacao,21950,2476688.0,117.0
+interna;nao programada;terceiros;descarga atmosferica,21777,405939.0,498.0
+interna;nao programada;terceiros;defeito cliente afetando outros,21062,1304975.0,191.0
+interna;nao programada;terceiros;falha de material ou equipamento,19961,163376.0,315.0
+interna;nao programada;alteracao;ampliacao,19099,719022.0,193.0
+interna;nao programada;terceiros;vandalismo,19044,1750959.0,184.0
+externa;nao programada;nao classificada;sem detalhamento,15420,11739493.0,5.0
+interna;nao programada;proprias do sistema;desligamento por seguranca,15084,1657062.0,11.0
+interna;nao programada;nao classificada;nao identificada,13080,600711.0,95.0
+interna;nao programada;manutencao;corretiva,12041,2027361.0,15.0
+interna;nao programada;proprias do sistema;subtensao,10440,147347.0,273.0
+interna;nao programada;terceiros;ligacao clandestina,8873,290296.0,220.0
+interna;nao programada;proprias do sistema;sobretensao,7361,467386.0,171.0
+interna;nao programada;terceiros;empresas de servicos publicos ou suas contratadas,7226,237172.0,194.0
+interna;nao programada;terceiros;arvore ou vegetacao,6282,503542.0,308.0
+interna;nao programada;meio ambiente;erosao,6162,664137.0,184.0
+externa;nao programada;alivio de carga;nao identificada,4359,5117641.0,11.0
+externa;nao programada;nao classificada;nao identificada,3592,4494895.0,21.0
+interna;nao programada;meio ambiente;nao identificada,3495,257178.0,103.0
+interna;nao programada;terceiros;animais,3385,227133.0,302.0
+interna;nao programada;meio ambiente;poluicao,3316,136584.0,216.0
+interna;nao programada;terceiros;sem detalhamento,3056,135712.0,111.0
+externa;nao programada;proprias do sistema;desligamento por seguranca,2689,3528152.0,15.0
+interna;nao programada;manutencao;preventiva,2346,85851.0,178.0
+interna;nao programada;alivio de carga;sem detalhamento,2132,215014.0,118.0
+interna;nao programada;meio ambiente;inundacao,1814,169691.0,347.5
+interna;nao programada;manutencao;desligamento para manutencao emergencial,1641,142802.0,53.0
+interna;nao programada;proprias do sistema;sem detalhamento,1386,246117.0,99.0
+interna;nao programada;terceiros;sobrecarga,642,16833.0,246.5
+interna;nao programada;proprias do sistema;defeito interno nao afetando outras unidades consumidoras,429,833.0,189.0
+interna;nao programada;falha operacional;acidente,350,80295.0,132.5
+interna;nao programada;origem externa e tipo programada;sem detalhamento,259,649580.0,30.0
+externa;nao programada;origem externa e tipo programada;nao identificada,160,318872.0,44.0
+interna;nao programada;terceiros;erro de operacao,143,143.0,298.0
+interna;nao programada;alteracao;melhoria,136,6060.0,90.0
+interna;nao programada;manutencao;falha de material ou equipamento,118,17827.0,40.5
+interna;nao programada;terceiros;subtensao,114,2794.0,167.0
+externa;nao programada;alivio de carga;atuacao de sistema especial de protecao – sep,79,110719.0,27.0
+interna;nao programada;proprias do sistema;erro de operacao,71,37293.0,14.0
+interna;nao programada;proprias do sistema;atuacao de sistema especial de protecao – sep,69,48946.0,13.0
+interna;nao programada;meio ambiente;objeto na rede,66,4513.0,123.0
+interna;nao programada;terceiros;poluicao,52,6091.0,173.0
+externa;nao programada;origem externa e tipo programada;atuacao de sistema especial de protecao – sep,31,67273.0,9.0
+interna;nao programada;terceiros;erosao,30,6025.0,203.5
+externa;nao programada;alteracao;ampliacao,25,18955.0,129.0
+externa;nao programada;proprias do sistema;falha de material ou equipamento,24,31384.0,4.0
+interna;nao programada;falha operacional;nao identificada,22,6134.0,130.0
+interna;nao programada;terceiros;sobretensao,19,930.0,197.0
+interna;nao programada;terceiros;inundacao,16,232.0,496.5
+externa;nao programada;origem externa e tipo programada;sem detalhamento,15,251252.0,9.0
+interna;nao programada;manutencao;melhoria,15,4398.0,96.0
+externa;nao programada;proprias do sistema;atuacao de sistema especial de protecao – sep,7,21827.0,38.0
+interna;nao programada;proprias do sistema;servico mal executado,7,120.0,307.0
+interna;nao programada;nao classificada;interferencia de terceiros,3,3.0,31.0
+interna;nao programada;manutencao;ampliacao,2,904.0,142.0
+interna;nao programada;proprias do sistema;defeito cliente afetando outros,2,170.0,211.0
+interna;nao programada;manutencao;nao identificada,1,30.0,73.0
+interna;nao programada;meio ambiente;atuacao de sistema especial de protecao – sep,1,1.0,861.0
+interna;nao programada;falha operacional;falha de material ou equipamento,1,18.0,142.0
