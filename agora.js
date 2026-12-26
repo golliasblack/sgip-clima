@@ -13,7 +13,9 @@ export function faixa(mod, v) { const q = mod.faixas; if (!q?.length) return [.2
 /* Afundamentos de tensão (VTCD) por hora: faltas na média tensão da própria subestação + faltas nas linhas do ONS que alcançam a barra */
 export const CURTO = .5; // PREMISSA: metade dos desligamentos de média tensão vem de curto-circuito
 export function sagLocal(sccMVA = 180, kv = 13.8, z = .5, km = 12) { const zs = kv * kv / sccMVA; let a = 0, b = 0; const N = 60; for (let i = 0; i < N; i++) { const zf = z * km * (i + .5) / N, r = zs / (zs + zf); a += .8 * (1 - .5 * r < .9) + .2 * (1 - r < .9); b += .8 * (1 - .5 * r < .7) + .2 * (1 - r < .7); } return [a / N, b / N]; }
-export function afundamentos(mu, prev, barra, riscoDaLinha, expNova = 1) {
+export function afundamentos(mu, prev, barra, riscoDaLinha, expNova = 1, ajuste = null) {
   const L = sagLocal(), base = mu[3] / 8760 * CURTO;
-  return prev.map((x, i) => { const m = base * x.vezes ** expNova; let t9 = 0, t7 = 0; for (const [l, q9, q7] of barra || []) { const lam = riscoDaLinha(l)?.[i] ?? 0; t9 += lam * q9 / 100; t7 += lam * q7 / 100; } const e = m * L[0] + t9, s = m * L[1] + t7; return { t: x.t, leve: e, grave: s, p: 1 - Math.exp(-e), pGrave: 1 - Math.exp(-s), rede: t9 }; });
+  return prev.map((x, i) => { const m = base * x.vezes ** expNova; let t9 = 0, t7 = 0; for (const [l, q9, q7] of barra || []) { const lam = riscoDaLinha(l)?.[i] ?? 0; t9 += lam * q9 / 100; t7 += lam * q7 / 100; } const aj = ajuste?.(x) ?? 1, e = aj * (m * L[0] + t9), s = aj * (m * L[1] + t7); return { t: x.t, leve: e, grave: s, p: 1 - Math.exp(-e), pGrave: 1 - Math.exp(-s), rede: t9 }; });
 }
+/* Ajuste aprendido com os relatos: o da cidade, se houver gente suficiente; senão, o do país por tipo de hora (calma ou com tempo ruim) */
+export const ajusteOsc = (osc, id) => osc?.f?.[id] ? () => osc.f[id] : osc?.br ? (x) => osc.br[x.vezes >= 3 ? 1 : 0] : null;

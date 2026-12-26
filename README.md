@@ -13,6 +13,7 @@ O SGIP Clima cruza tempo, raios, rede elétrica e faltas de energia em andamento
 - **Risco de oscilação de tensão**, inclusive a forte, que desliga máquinas.
 - **Clientes sem luz agora**, por cidade, nas distribuidoras que publicam o dado: Enel, CPFL, RGE, Copel e Cemig.
 - **A rede no mapa**, de 800 kV a 13,8 kV, com subestações e alimentadores de 104 distribuidoras.
+- **Relatos de oscilação de tensão:** quem sentiu a luz piscar avisa em dois toques, e o SGIP cruza com raios, vento, faltas e consumo da mesma hora.
 - **Usinas**, com potência, disponibilidade e geração, e o consumo de cada região ao vivo.
 - **Raios, alertas da Defesa Civil, queimadas, rios e câmeras públicas.**
 
@@ -66,6 +67,12 @@ Outros canais, só para as linhas privadas:
 A rede das distribuidoras (13,8 a 138 kV) fica no ramo `mt`, em blocos de 0,25 grau, a partir da BDGD da ANEEL. Ela muda uma vez por ano: para atualizar, abra **Actions > Rede de distribuicao (manual) > Run workflow**.
 
 As posições erradas do cadastro de usinas foram corrigidas por `pesquisa/localizar_usinas.py`. O ponto original fica em `orig`, dentro de `usinas.json`. Para apontar outra, use **Informar posição certa** na tela da usina.
+
+## Relatos de oscilação
+Chegam pelo robô do Telegram e são lidos a cada ciclo. `relatos.js` cruza cada um com os sinais da mesma hora; `robo/relatos.mjs` junta por cidade e aprende.
+- O primeiro relato de cada pessoa só inicia o acompanhamento. Os seguintes são comparados com o número esperado no período.
+- Uma cidade se ajusta a partir de 3 pessoas. O país, a partir de 30 oscilações e 10 pessoas.
+- `relatos.json` publica só cidade, meia hora e contagem. O número da conta fica cifrado em `inscritos.json`.
 
 `usinas.json` e `regional.json` são retratos de dezembro de 2026 e não se atualizam sozinhos. Créditos e licenças em `NOTICE`.
 

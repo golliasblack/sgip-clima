@@ -36,6 +36,7 @@
     <label class="chave"><span><b>Todas as linhas</b><small id="cRedeS">Rede do ONS</small></span><input id="cRede" type="checkbox" role="switch"></label>
     <label class="chave"><span><b>Subestações</b><small id="cSeS">Aparecem ao aproximar o mapa</small></span><input id="cSe" type="checkbox" role="switch" checked></label>
     <label class="chave"><span><b>Usinas</b><small>ANEEL, a partir de 1 MW</small></span><input id="cUsinas" type="checkbox" role="switch"></label>
+    <label class="chave"><span><b>Oscilações relatadas</b><small id="cRelS">Por quem usa o SGIP</small></span><input id="cRel" type="checkbox" role="switch" checked></label>
     <label class="chave"><span><b>Clientes sem luz agora</b><small id="cFaltasS">Distribuidoras com dado aberto</small></span><input id="cFaltas" type="checkbox" role="switch" checked></label>
     <label class="chave"><span><b>Raios na última hora</b><small id="cRaiosS">Satélite GOES-19</small></span><input id="cRaios" type="checkbox" role="switch"></label>
     <label class="chave"><span><b>Câmeras</b><small id="cCamS">Transmissões públicas</small></span><input id="cCam" type="checkbox" role="switch" checked></label>
@@ -72,12 +73,14 @@
     <p class="nota">Nome e cidade ficam só neste navegador. Ninguém mais vê.</p>
   </form>
 </dialog>
+<dialog id="relato" aria-label="Relatar oscilação de tensão"></dialog>
 <dialog id="fontes">
   <h2>Fontes e limites</h2>
   <div id="estadoFontes"></div>
   <p><b>Falta de energia por hora:</b> árvores de decisão treinadas com milhões de interrupções registradas na ANEEL e o tempo previsto em cada hora. Partem da média do município e se corrigem com raios vistos por satélite e com os clientes sem luz que Enel, CPFL, RGE e Cemig publicam.</p>
   <p id="placar"></p>
   <p><b>Oscilação de tensão:</b> conta as faltas esperadas na média tensão da sua região e nas linhas do ONS que alcançam a sua subestação (método das posições de falta). É cálculo de engenharia com premissas; não há medição pública para conferir.</p>
+  <p><b>Relatos:</b> cada oscilação relatada é comparada com raios, vento, chuva, faltas, consumo do estado e cidades vizinhas na mesma hora. É uma coincidência de tempo e lugar, não um laudo. A chance de oscilação de uma cidade muda quando pelo menos 3 pessoas acompanham; a do país, a partir de 30 oscilações e 10 pessoas. Pelo Telegram, o número da conta fica cifrado e só a contagem é publicada.</p>
   <p><b>Resolução:</b> o clima vem em células de cerca de 100 km. Não prevê defeito em transformador, poda ou manobra na sua rua.</p>
   <p><b>Linhas:</b> traçado e parâmetros do ONS. A carga em cada linha não é pública, então a queda de tensão usa uma estimativa até você informar a sua.</p>
   <p><b>Usinas:</b> localização e potência do cadastro SIGA da ANEEL. Posições erradas foram corrigidas com o OpenStreetMap e o cadastro das distribuidoras; as que não puderam ser confirmadas aparecem mais claras no mapa. A disponibilidade e a geração são as últimas publicadas pelo ONS, em geral do dia anterior.</p>
