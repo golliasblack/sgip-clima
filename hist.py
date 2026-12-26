@@ -1,23 +1,19 @@
-import urllib.request as u, urllib.parse as p, json, re
+import urllib.request as u, json, re, subprocess, io, csv, os
 UA={'user-agent':'sgip-clima (github.com/golliasblack/sgip-clima)'}
-def g(x,t=90,n=None):
-    for i in range(3):
-        try: return u.urlopen(u.Request(x,headers=UA),timeout=t).read(n) if n else u.urlopen(u.Request(x,headers=UA),timeout=t).read()
-        except Exception as e: er=e
-    print('ERRO',x[:140],er); return b''
-print('== ONS'); L=json.loads(g('https://dados.ons.org.br/api/3/action/package_list') or '{"result":[]}')['result']; print(len(L)); print(L)
-for k in L:
-    if re.search('interrup|pertur|deslig|disponib|transf|falha|taxa|robust|confiab|ccal|dreq|freq|tensao|restri|sobrecarga|carregamento|atend|severid|ocorr',k):
-        d=json.loads(g('https://dados.ons.org.br/api/3/action/package_show?id='+k) or '{}').get('result')
-        if not d: continue
-        r=[x for x in d['resources'] if x['format'].lower()=='csv']; print('\n##',k,'|',d['title'],'|',(d.get('notes') or '')[:260].replace('\n',' '),'|',len(r)); 
-        if r: print(r[-1]['url']); print(g(r[-1]['url'],n=900)[:900].decode('utf8','replace'))
-print('== ANEEL')
-for q in ['interrupcao','tensao','desligamento','transmissao','qualidade','vtcd','perturbacao','indisponibilidade']:
-    d=json.loads(g('https://dadosabertos.aneel.gov.br/api/3/action/package_search?rows=40&q='+q) or '{"result":{"results":[]}}')['result']['results']; print(q,[(x['name'],x['title'],len(x['resources'])) for x in d])
-print('== INPE'); 
-for x in ['https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/','https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/mensal/Brasil/','https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/anual/']: print(x,re.findall(r'href="([^"?]+)"',g(x).decode('utf8','replace'))[-25:])
-print('== INMET'); 
-for y in (2025,2026):
-    try: r=u.urlopen(u.Request(f'https://portal.inmet.gov.br/uploads/dadoshistoricos/{y}.zip',method='HEAD',headers=UA),timeout=60); print(y,r.status,r.headers.get('content-length'))
-    except Exception as e: print(y,e)
+def g(x,t=120):
+    for i in range(6):
+        r=subprocess.run(['curl','-sSfL','--retry','4','--retry-all-errors','-m',str(t),'-A',UA['user-agent'],x],capture_output=True)
+        if r.returncode==0: return r.stdout
+    print('ERRO',x[:140],r.stderr[:200]); return b''
+for k in ['ind_qualid_dfd_evento','classificacao-evt','ind_qualid_dfd_meano','ind_confiarb_ciper','ind_confiarb_energianaosuprida','ind_confiarb_atls']:
+    d=json.loads(g('https://dados.ons.org.br/api/3/action/package_show?id='+k) or b'{}').get('result')
+    if not d: continue
+    r=[x for x in d['resources'] if x['format'].lower()=='csv']; print('\n##',k,'|',(d.get('notes') or '')[:400].replace('\n',' '),len(r)); b=g(r[-1]['url']); print(len(b),b.count(b'\n')); print(b[:900].decode('utf8','replace')); print(b[-500:].decode('utf8','replace'))
+for k in ['desempenho-das-concessionarias-de-transmissao','ocorrencias-emergenciais-nas-redes-de-distribuicao','evento-situacao-de-emergencia','interrupcoes-de-energia-eletrica-nas-redes-de-distribuicao','indicadores-de-conformidade-do-nivel-de-tensao-em-regime-permanente']:
+    d=json.loads(g('https://dadosabertos.aneel.gov.br/api/3/action/package_show?id='+k) or b'{}').get('result')
+    if not d: continue
+    print('\n##',k,(d.get('notes') or '')[:500].replace('\n',' '))
+    for r in d['resources']: print('  ',r['format'],r['name'],r.get('size'),r['url'])
+    for r in d['resources']:
+        if 'desempenho' in k and r['format'].upper()=='CSV':
+            b=g(r['url'],300); open('/tmp/x_'+r['name'][:20].replace('/','_')+'.csv','wb').write(b); print(r['name'],len(b),b.count(b'\n')); print(b[:2500].decode('latin1')); print(b[-1500:].decode('latin1'))
