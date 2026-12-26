@@ -1,0 +1,13 @@
+name: Clima previsto 2022-2025
+on: { push: { branches: [clima5] } }
+permissions: { contents: write }
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages requests pandas pyarrow; mkdir s; python3 w.py
+      - run: |
+          cd s && git init -q -b clima5-dados && git config user.name bot && git config user.email bot@users.noreply.github.com && git add -A && git commit -qm dados && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" clima5-dados
+        if: always()
