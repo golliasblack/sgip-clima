@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        t: ["aneel.py 2026","aneel.py 2025","aneel.py 2024","aneel.py 2023","aneel.py 2022","aneel.py 2021","aneel.py 2020","aneel.py 2019","aneel.py 2018","aneel.py 2017","inmet.py 2000,2001,2002,2003,2004,2005,2006,2007,2008,2009,2010,2011,2012","inmet.py 2013,2014,2015,2016,2017,2018,2019","inmet.py 2020,2021,2022,2023","inmet.py 2024,2025,2026","ons.py","fogo.py","antigo.py"]
+        t: ["aneel.py 2017","aneel.py 2018","aneel.py 2019","aneel.py 2020","aneel.py 2021","aneel.py 2022","aneel.py 2023","aneel.py 2024","aneel.py 2025","aneel.py 2026"]
     name: ${{ matrix.t }}
     steps:
       - uses: actions/checkout@v4
@@ -26,4 +26,4 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: s, merge-multiple: true }
       - run: |
-          cd s && ls -la && git init -q -b hist-dados && git config user.name bot && git config user.email bot@users.noreply.github.com && git add -A && git commit -qm dados && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" hist-dados
+          cd s && ls -la && git init -q -b hist-dados2 && git config user.name bot && git config user.email bot@users.noreply.github.com && git add -A && git commit -qm dados && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" hist-dados2
