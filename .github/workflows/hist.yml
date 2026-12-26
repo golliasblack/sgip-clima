@@ -1,0 +1,10 @@
+name: Historico
+on: { push: { branches: [hist] } }
+permissions: { contents: write }
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 hist.py
