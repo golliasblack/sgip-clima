@@ -1,0 +1,18 @@
+name: Clima historico
+on: { push: { branches: [inmetz] } }
+permissions: { contents: read }
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sSfL --retry 5 --retry-all-errors -o z.zip https://zenodo.org/api/records/19964979/files/METBRA25Y_zenodo_scaffold_v1.0.0.zip/content; ls -la z.zip; curl -s https://zenodo.org/api/records/19964979 | python3 -c "import json,sys;m=json.load(sys.stdin)['metadata'];print(m['title'],m.get('license'),[c['name'] for c in m['creators']]);print(m['description'][:3000])"
+          unzip -l z.zip | awk '{print $1,$4,$5}' | head -40; unzip -l z.zip | tail -15
+          python3 - <<'P'
+          import zipfile
+          z=zipfile.ZipFile('z.zip'); v=set()
+          for i in z.infolist():
+              e=i.filename.rsplit('.',1)[-1].lower(); d=i.filename.rsplit('/',1)[0]
+              if e in('csv','md','txt','json') and (e,d) not in v and len(v)<12:
+                  v.add((e,d)); print('==',i.filename,i.file_size); print(z.open(i).read(1500).decode('utf8','replace'))
+          P
