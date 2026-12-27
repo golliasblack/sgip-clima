@@ -71,22 +71,25 @@ export const cargaHora = (MW, hora, T) => MW * curva[hora] * (1 + .012 * Math.ma
 
 /* ---------- 3. Probabilidade de falha: Poisson com clima, aprendizado bayesiano ---------- */
 export const FATORES = ["Rajada", "Chuva", "Instabilidade (CAPE)", "Trovoada", "Calor", "Queimada próxima"];
-export const BETA0 = [1.1, .5, .3, 1.6, .3, 1.4]; // PREMISSA: pesos iniciais, corrigidos pelos eventos registrados
+/* MEDIDO: desligamentos em 69 a 230 kV com 500 clientes ou mais (ANEEL, 2024-2026) x previsão do tempo e focos do INPE; b0 mantém a média anual de cada linha */
+export const BETA0 = [1.4, 1.15, .45, 0, .5, .45], B00 = -.3;
+/* Um foco isolado quase não muda o risco; dezenas de detecções junto à linha mudam muito */
+export const fatorFogo = (n) => Math.min(3, Math.log1p((n || 0) / 10));
 const DP = [.5, .4, .4, .6, .3, .6];
-export const fatores = (h, fogoKm = null) => [Math.max(0, (h.raj - 40) / 25), Math.min(3, h.chuva / 10), Math.min(3, h.cape / 1500), h.cod >= 95 ? 1 : 0, Math.max(0, (h.temp - 33) / 5), fogoKm != null && fogoKm < 5 ? 1 - fogoKm / 5 : 0];
-export const lambdaHora = (linha, x, m = { b0: 0, beta: BETA0 }) => linha.falhas * linha.km / 100 / 8760 * Math.exp(lim(m.b0 + x.reduce((s, v, i) => s + v * m.beta[i], 0), -4, 6));
+export const fatores = (h, fogoKm = null) => [Math.max(0, (h.raj - 40) / 25), Math.min(3, h.chuva / 10), Math.min(3, h.cape / 1500), h.cod >= 95 ? 1 : 0, Math.max(0, (h.temp - 33) / 5), fogoKm != null && fogoKm < 3.5 ? fatorFogo(1) : 0];
+export const lambdaHora = (linha, x, m = { b0: B00, beta: BETA0 }) => linha.falhas * linha.km / 100 / 8760 * Math.exp(lim(m.b0 + x.reduce((s, v, i) => s + v * m.beta[i], 0), -4, 6));
 export const probabilidade = (lambdas) => 1 - Math.exp(-lambdas.reduce((a, b) => a + b, 0));
 /* Regressão de Poisson bayesiana (MAP). dias: [{ x:[6], base: falhas esperadas no dia sem clima, y: falhas }] */
 export function treinar(dias, ini = BETA0) {
-  const th = [0, ...ini], dp = [.8, ...DP], pri = [0, ...ini], G = Array(7).fill(0);
+  const th = [B00, ...ini], dp = [.8, ...DP], pri = [B00, ...ini], G = Array(7).fill(0);
   for (let it = 0; it < 1500; it++) {
     const g = th.map((t, j) => -(t - pri[j]) / dp[j] ** 2);
     for (const d of dias) { const mu = d.base * Math.exp(lim(th[0] + d.x.reduce((s, v, i) => s + v * th[i + 1], 0), -4, 6)), e = d.y - mu; g[0] += e; d.x.forEach((v, i) => { g[i + 1] += e * v; }); }
-    g.forEach((v, j) => { G[j] += v * v; th[j] += .08 * v / (Math.sqrt(G[j]) + 1e-9); if (j) th[j] = Math.max(0, th[j]); });
+    g.forEach((v, j) => { G[j] += v * v; th[j] += .2 * v / (Math.sqrt(G[j]) + 1e-9); if (j) th[j] = Math.max(0, th[j]); });
   }
   const m = { b0: th[0], beta: th.slice(1) }, y = dias.reduce((s, d) => s + d.y, 0);
   const brier = (mm) => dias.length ? dias.reduce((s, d) => { const p = 1 - Math.exp(-d.base * Math.exp(lim(mm.b0 + d.x.reduce((q, v, i) => q + v * mm.beta[i], 0), -4, 6))); return s + (p - Math.min(1, d.y)) ** 2; }, 0) / dias.length : null;
-  return { ...m, n: dias.length, eventos: y, brier: brier(m), brierInicial: brier({ b0: 0, beta: BETA0 }), maduro: dias.length >= 60 && y >= 5 };
+  return { ...m, n: dias.length, eventos: y, brier: brier(m), brierInicial: brier({ b0: B00, beta: BETA0 }), maduro: dias.length >= 60 && y >= 5 };
 }
 
 /* ---------- 4. Afundamento (VTCD) na barra de origem quando a linha falha: divisor de impedâncias ---------- */
@@ -116,7 +119,7 @@ export function monteCarloVTCD(l, n = 4000, semente = 11) {
 
 /* ---------- 6. Análise completa de uma linha ---------- */
 export function analisar(linhaCrua, s, opc = {}) {
-  const l = completar(linhaCrua), m = opc.modelo || { b0: 0, beta: BETA0 }, N = Math.min(s.t.length, 48), horas = [];
+  const l = completar(linhaCrua), m = opc.modelo || { b0: B00, beta: BETA0 }, N = Math.min(s.t.length, 48), horas = [];
   for (let i = 0; i < N; i++) {
     const hora = +s.t[i].slice(11, 13), h = { temp: s.temp[i] ?? 25, chuva: s.chuva[i] ?? 0, vento: s.vento[i] ?? 5, raj: s.raj[i] ?? 0, cape: s.cape[i] ?? 0, cod: s.cod[i] ?? 0, sol: 900 * Math.max(0, Math.sin((hora - 6) * Math.PI / 12)) };
     const x = opc.risco?.x[i] ?? fatores(h, opc.fogoKm), lam = opc.risco?.lam[i] ?? lambdaHora(l, x, m), o = { t: s.t[i], h, x, lam };
@@ -159,12 +162,14 @@ export function amostrar(g, passo = 12) {
 /* Índice de focos por quadrícula de 0,1 grau, para achar o foco mais próximo sem varrer todos */
 export function indiceFogo(f) { const m = new Map(); for (const p of f) { const k = Math.floor(p[0] * 10) + "_" + Math.floor(p[1] * 10); m.has(k) ? m.get(k).push(p) : m.set(k, [p]); } return m; }
 export function fogoPerto(m, pts) { let b = null; for (const p of pts) { const a = Math.floor(p[0] * 10), c = Math.floor(p[1] * 10); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of m.get((a + i) + "_" + (c + j)) || []) { const d = distKm(p, q); if (b == null || d < b) b = d; } } return b; }
+/* Focos até R km de um ponto */
+export function fogosAte(m, p, R) { const o = [], a = Math.floor(p[0] * 10), c = Math.floor(p[1] * 10); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const q of m.get((a + i) + "_" + (c + j)) || []) if (distKm(p, q) <= R) o.push(q); return o; }
 /* Taxa de falha hora a hora somada trecho por trecho */
-export function riscoLinha(lin, malha, i0, fogo, n = 48, m = { b0: 0, beta: BETA0 }) {
+export function riscoLinha(lin, malha, i0, fogo, n = 48, m = { b0: B00, beta: BETA0 }) {
   const l = completar(lin), pts = amostrar(lin.g, 6), peso = new Map(), quente = new Map(); let fk = null;
-  for (const p of pts) { const k = chaveCelula(...p), d = fogo ? fogoPerto(fogo, [p]) : null; if (d != null && (fk == null || d < fk)) fk = d; if (malha.ix.has(k)) { peso.set(k, (peso.get(k) || 0) + 1); if (d != null && d < 5) quente.set(k, (quente.get(k) || 0) + 1 - d / 5); } }
+  for (const p of pts) { const k = chaveCelula(...p), d = fogo ? fogoPerto(fogo, [p]) : null, qt = d != null && d < 3.5 ? fogosAte(fogo, p, 3.5) : null; if (d != null && (fk == null || d < fk)) fk = d; if (malha.ix.has(k)) { peso.set(k, (peso.get(k) || 0) + 1); if (qt) { const c = quente.get(k) || new Set(); for (const q of qt) c.add(q); quente.set(k, c); } } }
   const tot = [...peso.values()].reduce((a, b) => a + b, 0); if (!tot) return null; const lam = Array(n).fill(0), x = Array.from({ length: n }, () => Array(6).fill(0)); let usado = 0;
-  for (const [k, w] of peso) { const [a, b] = k.split("_").map(Number), s = serieCelula(malha, a, b, i0, n); for (let i = 0; i < s.t.length; i++) { const v = fatores({ raj: s.raj[i] ?? 0, chuva: s.chuva[i] ?? 0, cape: s.cape[i] ?? 0, cod: s.cod[i] ?? 0, temp: s.temp[i] ?? 25 }); v[5] = (quente.get(k) || 0) / w; lam[i] += lambdaHora(l, v, m) * w / tot; v.forEach((y, j) => { x[i][j] += y * w / tot; }); usado = Math.max(usado, i + 1); } }
+  for (const [k, w] of peso) { const [a, b] = k.split("_").map(Number), s = serieCelula(malha, a, b, i0, n); for (let i = 0; i < s.t.length; i++) { const v = fatores({ raj: s.raj[i] ?? 0, chuva: s.chuva[i] ?? 0, cape: s.cape[i] ?? 0, cod: s.cod[i] ?? 0, temp: s.temp[i] ?? 25 }); v[5] = fatorFogo(quente.get(k)?.size); lam[i] += lambdaHora(l, v, m) * w / tot; v.forEach((y, j) => { x[i][j] += y * w / tot; }); usado = Math.max(usado, i + 1); } }
   const s24 = lam.slice(0, 24), p24 = probabilidade(s24), nd = 1 - Math.exp(-l.falhas * l.km / 100 / 365 * Math.exp(m.b0));
   return { lam: lam.slice(0, usado), x: x.slice(0, usado), p24, vezes: p24 / nd, fogoKm: fk, prox: lam[0], pico: s24.indexOf(Math.max(...s24)) };
 }

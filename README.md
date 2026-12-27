@@ -106,7 +106,15 @@ O cron do GitHub atrasa ou pula execuções.Cada execução (cerca de 1 minuto) 
 
 Em julho e agosto, com poucas tempestades, só o clima explicou cerca de 9%. O teste usou previsões de curtíssimo prazo arquivadas; 24 a 48 horas antes, o acerto real será menor. O placar ao vivo por horizonte fica em *Fontes e limites*.
 
-**Oscilação de tensão (VTCD):** método das posições de falta na rede do ONS (`curto.js`), com matriz de impedâncias e usinas síncronas, somado às faltas de média tensão da região. As premissas estão marcadas no código. Não há medição pública para validar.
+**Oscilação de tensão (VTCD):** método das posições de falta na rede do ONS (`curto.js`), com matriz de impedâncias e usinas síncronas, somado às faltas de média tensão da região. Essas faltas têm um modelo só delas (`faltas.json`, LightGBM, 22 meses de março de 2024 a outubro de 2026). Não há medição pública de afundamento para validar o número final.
+
+| Faltas de média tensão por hora, variação explicada | Fórmula anterior | Modelo novo |
+|---|---|---|
+| Novembro e dezembro de 2025, temporada de temporais | 17,4% | 26,3% |
+| Setembro e outubro de 2026 | 13,8% | 18,2% |
+| Setembro e outubro de 2026, 1 h antes, com a medição ao vivo | não testado | 23,6% |
+
+O estudo do histórico (quedas de usinas, queimadas, calor e vento) está em [`pesquisa/HISTORICO.md`](pesquisa/HISTORICO.md).
 
 ## Cálculos (`calculos.js`)
 - **Térmica do condutor:** balanço térmico em regime permanente, método IEEE 738.

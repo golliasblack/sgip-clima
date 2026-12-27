@@ -3,7 +3,7 @@ name: Coletar dados e avisar
 # Sem o ambiente configurado, vale só o agendamento (cron), que o GitHub pode atrasar.
 on:
   schedule: [{ cron: "3-59/10 * * * *" }]
-  push: { branches: [main], paths: ["robo/**", "*.js", "modelo.json", "municipios.json", "cameras.json", "dados/cofre.json", ".github/workflows/coletar.yml"] }
+  push: { branches: [main], paths: ["robo/**", "*.js", "modelo.json", "faltas.json", "municipios.json", "cameras.json", "dados/cofre.json", ".github/workflows/coletar.yml"] }
   workflow_dispatch:
     inputs:
       testar_aviso: { description: "Enviar mensagem de teste nos canais", type: boolean, default: false }

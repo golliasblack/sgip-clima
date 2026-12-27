@@ -14,4 +14,4 @@ export function atributos(s, la, lo, lu) {
 /* Árvore: f = atributo, c = corte, e/d = filhos (negativo = folha), v = valores, z = para onde vai o dado ausente */
 export function pontuar(m, x) { let s = 0; for (const a of m.arvores) { let n = 0; if (!a.f.length) { s += a.v[0]; continue; } while (n >= 0) { const v = Math.fround(x[a.f[n]]); n = (Number.isNaN(v) ? a.z[n] : v <= a.c[n]) ? a.e[n] : a.d[n]; } s += a.v[~n]; } return s; }
 /* As árvores preveem log(1 + multiplicador) */
-export function multiplicadores(m, s, la, lo, lu) { return atributos(s, la, lo, lu).map((x) => Math.min(60, m.cal * Math.max(.02, Math.exp(pontuar(m, x)) - .98))); }
+export function multiplicadores(m, s, la, lo, lu) { return atributos(s, la, lo, lu).map((x) => Math.min(60, m.cal * (m.saida === "exp" ? Math.exp(pontuar(m, x)) : Math.max(.02, Math.exp(pontuar(m, x)) - .98)))); }

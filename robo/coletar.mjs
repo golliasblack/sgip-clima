@@ -3,7 +3,7 @@ import fs from "node:fs"; import { REPO } from "../dados.js"; import * as C from
 import * as F from "./fontes.mjs"; import { enviar, texto } from "./avisos.mjs"; import * as T from "./telegram.mjs"; import * as RB from "./relatos.mjs"; import * as R from "../relatos.js";
 const DIR = process.argv[2] || "saida", E = process.env, agora = Date.now(), H = 36e5, MIN = 6e4; fs.mkdirSync(DIR, { recursive: true });
 const ler = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } }, gravar = (f, o) => fs.writeFileSync(DIR + "/" + f, typeof o === "string" ? o : JSON.stringify(o));
-const antigo = ler(DIR + "/publico.json") || { fontes: {} }, lentos = ler(DIR + "/lento.json") || { fontes: {} }, cidades = ler("cidades.json"), perfil = ler("municipios.json"), cadastro = ler("usinas.json"), modelo = ler("modelo.json"), pausa = (ms) => new Promise((k) => setTimeout(k, ms));
+const antigo = ler(DIR + "/publico.json") || { fontes: {} }, lentos = ler(DIR + "/lento.json") || { fontes: {} }, cidades = ler("cidades.json"), perfil = ler("municipios.json"), cadastro = ler("usinas.json"), modelo = ler("modelo.json"), mFaltas = ler("faltas.json"), pausa = (ms) => new Promise((k) => setTimeout(k, ms));
 const MU = new Map(perfil.m.map((m) => [m[0], m])), CID = new Map(cidades.map((c) => [c[0], c])), total = new Map(perfil.m.map((m) => [m[0], m[4]]));
 async function baixar(u, seg = 40, op = {}) { const r = await fetch(u, { signal: AbortSignal.timeout(seg * 1000), ...op, headers: { "User-Agent": `SGIP-Clima (github.com/${REPO})`, ...op.headers } }); if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); }
 async function tentar(f, n = 3) { for (let i = 1; ; i++) try { return await f(); } catch (e) { if (i >= n) throw e; await pausa(i * 9000); } }
@@ -75,7 +75,8 @@ const iAgora = clima.t.indexOf(horaJ), temRaio = pub.fontes.raios?.ok, serie = (
 /* Média local de cada célula, ponderada por clientes */
 const lu = new Map(); for (const m of perfil.m) { const c = CID.get(m[0]); if (!c) continue; const k = C.chaveCelula(c[3], c[4]), o = lu.get(k) || [0, 0]; o[0] += m[1] * m[4]; o[1] += m[4]; lu.set(k, o); }
 const corte = Math.max(0, clima.t.indexOf(dia + "T00:00")), fx = clima.c.map(([la, lo], k) => { const o = lu.get(la + "_" + lo), u = o ? o[0] / o[1] / 1e6 : perfil.brasil / 1e6; return P.multiplicadores(modelo, serie(k), la, lo, Math.log(u)).slice(corte).map((x) => Math.round(100 * x)); });
-const fim = (a) => a.slice(corte), malha = C.abrirMalha({ quando: clima.quando, t: fim(clima.t), c: clima.c, temp: clima.temp.map(fim), chuva: clima.chuva.map(fim), vento: clima.vento.map(fim), raj: clima.raj.map(fim), cape: clima.cape.map(fim), cod: clima.cod.map(fim), fx });
+const fd = clima.c.map(([la, lo], k) => P.multiplicadores(mFaltas, serie(k), la, lo, 0).slice(corte).map((x) => Math.round(100 * x)));
+const fim = (a) => a.slice(corte), malha = C.abrirMalha({ quando: clima.quando, t: fim(clima.t), c: clima.c, temp: clima.temp.map(fim), chuva: clima.chuva.map(fim), vento: clima.vento.map(fim), raj: clima.raj.map(fim), cape: clima.cape.map(fim), cod: clima.cod.map(fim), fx, fd });
 { const { ix, ...m } = malha; gravar("malha.json", m); }
 const i0 = Math.max(0, malha.t.indexOf(horaJ));
 /* ---------- Clientes sem luz agora, calibração por empresa e correção de curto prazo ---------- */
@@ -87,7 +88,7 @@ const dt = Math.min(24, (agora - (est.quando || agora - 10 * MIN)) / H), emp = {
 for (const [e, a] of Object.entries(est.empresas)) emp[e] = +Math.exp(a.l * a.h / (a.h + 24)).toFixed(3);
 const agoraM = {}; for (const [ck, o] of g) { if (o.t < 3000) continue; const p = o.esp * o.r * (emp[o.e] ?? 1); agoraM[ck] = +Math.min(25, Math.max(.04, (o.n + 15) / (p + 15))).toFixed(3); }
 /* Placar: guarda o que foi previsto e confere quando a hora chega */
-const HZ = [1, 3, 6, 12, 24]; pub.modelo = { versao: modelo.versao, treino: modelo.treino, teste: modelo.teste, pesos: modelo.pesos, faixas: modelo.faixas, expNova: modelo.expNova, empresas: emp, agora: agoraM, hora: horaJ };
+const HZ = [1, 3, 6, 12, 24]; pub.modelo = { versao: modelo.versao, treino: modelo.treino, teste: modelo.teste, pesos: modelo.pesos, pesosFaltas: mFaltas.pesos, testeFaltas: mFaltas.teste, faixas: modelo.faixas, expNova: modelo.expNova, empresas: emp, agora: agoraM, hora: horaJ };
 if (est.hora !== horaJ) {
   const pend = est.pend[horaJ] || {}; for (const [ck, v] of Object.entries(pend)) { const o = g.get(ck); if (!o || o.t < 3000) continue; const y = o.n / o.esp; v.forEach((p, j) => { if (p == null) return; const s = est.placar[HZ[j]] ??= { n: 0, w: 0, m: 0, b: 0 }, w = Math.sqrt(o.t); s.n++; s.w += w; s.m += w * o.esp / o.t * 1e4 * Math.abs(y - p); s.b += w * o.esp / o.t * 1e4 * Math.abs(y - (emp[o.e] ?? 1)); }); }
   for (const h of Object.keys(est.pend)) if (h <= horaJ) delete est.pend[h];

@@ -14,7 +14,7 @@ test("linha longa sem carga sobe a tensão (efeito Ferranti)", () => { assert.ok
 test("afundamento: falta perto é pior que longe; monofásica é mais branda", () => { const l = C.completar({ kv: 138, km: 80 }); assert.ok(C.afundamento(l, .1, "3f") < C.afundamento(l, .9, "3f")); assert.ok(C.afundamento(l, .5, "1f") > C.afundamento(l, .5, "3f")); });
 test("treino recupera o peso da trovoada e sem dados mantém o inicial", () => {
   const r = C.sorteio(3), d = []; for (let i = 0; i < 1500; i++) { const t = r() < .3 ? 1 : 0, mu = .02 * Math.exp(3 * t); d.push({ x: [0, 0, 0, t, 0, 0], base: .02, y: r() < 1 - Math.exp(-mu) ? 1 : 0 }); }
-  const m = C.treinar(d); perto(m.beta[3], 2.9, .4); assert.ok(m.brier < m.brierInicial); C.treinar([]).beta.forEach((b, i) => perto(b, C.BETA0[i], .01));
+  const m = C.treinar(d); perto(m.beta[3], 2.8, .4); assert.ok(m.brier < m.brierInicial); C.treinar([]).beta.forEach((b, i) => perto(b, C.BETA0[i], .01));
 });
 test("tempestade aumenta a probabilidade e o nível", () => {
   const s = (raj, ch, cape, cod) => ({ t: Array.from({ length: 48 }, (_, i) => `2026-12-${24 + Math.floor(i / 24)}T${String(i % 24).padStart(2, "0")}:00`), temp: Array(48).fill(28), chuva: Array(48).fill(ch), vento: Array(48).fill(10), raj: Array(48).fill(raj), cape: Array(48).fill(cape), cod: Array(48).fill(cod) });
