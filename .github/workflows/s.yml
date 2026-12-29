@@ -1,0 +1,21 @@
+name: Sonda eletrica
+on: { push: { branches: [ele] } }
+permissions: { contents: read }
+jobs:
+  s:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages pyogrio shapely numpy pandas geopandas pyarrow duckdb pytz
+      - run: python3 sonda.py
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: pip install -q --break-system-packages duckdb pandas pyarrow pytz
+      - run: |
+          curl -sSfL --retry 20 --retry-all-errors -C - -o a.parquet https://dadosabertos.aneel.gov.br/dataset/ccb25653-f07b-4f28-84c2-62a89d1f5a56/resource/cf722d0b-aa04-4681-bcd9-8a737e857182/download/interrupcoes-energia-eletrica-2026.parquet
+          python3 - <<'P'
+          import duckdb; c=duckdb.connect(); print(c.sql("describe select * from 'a.parquet'").df().iloc[:,:2].to_string())
+          print(c.sql("select * from 'a.parquet' where SigAgente ilike '%enel%rj%' or SigAgente ilike '%RJ%' limit 3").df().T.to_string())
+          print(c.sql("select * from 'a.parquet' using sample 4").df().T.to_string())
+          P
