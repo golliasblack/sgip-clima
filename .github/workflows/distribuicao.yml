@@ -20,11 +20,25 @@ jobs:
     name: grupo ${{ matrix.g.n }}
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q --break-system-packages pyogrio shapely numpy pandas geopandas pyarrow
-      - run: python3 distribuicao/grupo.py
+      - run: pip install -q --break-system-packages pyogrio shapely numpy pandas geopandas pyarrow scipy numba
+      - run: python3 distribuicao/grupo.py && mv saida saida-mt
+        env: { GRUPO: "${{ matrix.g.v }}", N: "${{ matrix.g.n }}" }
+      - run: python3 distribuicao/eletrica.py
         env: { GRUPO: "${{ matrix.g.v }}", N: "${{ matrix.g.n }}" }
       - uses: actions/upload-artifact@v4
-        with: { name: "mt-${{ matrix.g.n }}", path: saida, retention-days: 3 }
+        with: { name: "mt-${{ matrix.g.n }}", path: saida-mt, retention-days: 3 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "ele-${{ matrix.g.n }}", path: saida, retention-days: 3 }
+  faltas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { ano: [2024, 2025, 2026] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages duckdb pandas pyarrow pytz
+      - run: python3 distribuicao/faltas_alimentador.py ${{ matrix.ano }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "alim-${{ matrix.ano }}", path: saida, retention-days: 3 }
   juntar:
     needs: extrair
     if: ${{ !cancelled() }}
@@ -34,9 +48,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: saida }
+        with: { path: saida, pattern: "mt-*" }
       - run: python3 distribuicao/juntar.py
       - name: Publicar no ramo mt
         run: |
           cd mt && git init -q -b mt && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A && git commit -qm "Rede de distribuicao" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" mt
+
+  eletrica:
+    needs: [extrair, faltas]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: e, pattern: "ele-*", merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { path: a, pattern: "alim-*", merge-multiple: true }
+      - run: pip install -q --break-system-packages pandas pyarrow
+      - run: |
+          python3 distribuicao/juntar_eletrica.py e a eletrica
+          curl -sSfL --retry 5 -o vtcd.json "https://raw.githubusercontent.com/${{ github.repository }}/dados/vtcd.json"
+          node distribuicao/cidades_eletrica.mjs eletrica vtcd.json && cp municipios.json eletrica/municipios.json
+      - name: Publicar no ramo eletrica
+        run: |
+          cd eletrica && git init -q -b eletrica && git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "Dados eletricos por ponto da rede" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" eletrica

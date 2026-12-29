@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0d1529">
 <title>SGIP Clima | Black and White</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src blob:; img-src 'self' data: blob: https:; connect-src 'self' https://api.open-meteo.com https://server.arcgisonline.com https://gibs.earthdata.nasa.gov https://raw.githubusercontent.com https://api.github.com https://viacep.com.br; frame-src https://www.youtube-nocookie.com https://webcams.windy.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src blob:; img-src 'self' data: blob: https:; connect-src 'self' https://api.open-meteo.com https://server.arcgisonline.com https://gibs.earthdata.nasa.gov https://raw.githubusercontent.com https://api.github.com https://viacep.com.br https://nominatim.openstreetmap.org; frame-src https://www.youtube-nocookie.com https://webcams.windy.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="description" content="Risco de falta de energia hora a hora em qualquer cidade do Brasil, com clima, linhas de transmissão e dados públicos.">
 <link rel="icon" href="icone.png">
@@ -18,7 +18,7 @@
     <div class="marca"><img src="icone.png" alt="" width="34" height="34"><div><h1>SGIP Clima</h1><p>Black and White</p></div><button type="button" id="bPerfil" class="leve" aria-pressed="false">Perfil</button></div>
     <form id="busca" class="procura" role="search">
       <label class="oculto" for="q">Buscar cidade, CEP, usina ou subestação</label>
-      <input id="q" type="search" placeholder="Cidade, CEP, usina ou subestação" autocomplete="off">
+      <input id="q" type="search" placeholder="Cidade, rua, CEP, usina ou subestação" autocomplete="off">
       <ul id="resultados" class="achados" hidden></ul>
     </form>
   </header>
@@ -73,13 +73,23 @@
     <p class="nota">Nome e cidade ficam só neste navegador. Ninguém mais vê.</p>
   </form>
 </dialog>
+<dialog id="ponto" aria-labelledby="tPonto">
+  <h2 id="tPonto">Escolha o seu ponto</h2>
+  <p>A previsão de oscilação passa a usar a rede que atende esse lugar.</p>
+  <div class="procura"><label>Rua, CEP ou subestação<input id="qPonto" type="text" autocomplete="off" placeholder="Ex.: Rua do Rosário, Resende"></label><ul id="rPonto" class="achados" hidden></ul></div>
+  <button type="button" class="cheio" id="bRua">Procurar</button>
+  <div class="botoes"><button type="button" id="gpsPonto">Usar minha localização</button><button type="button" id="mapaPonto">Tocar no mapa</button></div>
+  <p class="erro" role="alert"></p>
+  <p class="nota">O endereço digitado vai ao OpenStreetMap só para achar a posição. O ponto fica salvo apenas neste navegador.</p>
+  <button type="button" class="leve larga" data-fecha>Fechar</button>
+</dialog>
 <dialog id="relato" aria-label="Relatar oscilação de tensão"></dialog>
 <dialog id="fontes">
   <h2>Fontes e limites</h2>
   <div id="estadoFontes"></div>
   <p><b>Falta de energia por hora:</b> árvores de decisão treinadas com milhões de interrupções registradas na ANEEL e o tempo previsto em cada hora. Partem da média do município e se corrigem com raios vistos por satélite e com os clientes sem luz que Enel, CPFL, RGE e Cemig publicam.</p>
   <p id="placar"></p>
-  <p><b>Oscilação de tensão:</b> todo curto-circuito na rede derruba a tensão por instantes. Um modelo próprio, treinado com as faltas de média tensão registradas na ANEEL desde 2024, prevê quantas são esperadas em cada hora, e a medição das distribuidoras corrige as próximas horas. Somam-se as linhas do ONS que alcançam a sua subestação, com pesos medidos de vento, chuva, calor e queimada. Não há medição pública de oscilação para conferir o número final.</p>
+  <p><b>Oscilação de tensão:</b> todo curto-circuito na rede derruba a tensão por instantes. Um modelo próprio, treinado com as faltas de média tensão registradas na ANEEL desde 2024, prevê quantas são esperadas em cada hora, e a medição das distribuidoras corrige as próximas horas. Cada falta é traduzida em afundamento com a impedância real da rede: cabos, distâncias e transformador do cadastro da distribuidora e o histórico de faltas de cada alimentador. Somam-se as linhas do ONS que alcançam a sua subestação, com pesos medidos de vento, chuva, calor e queimada. Não há medição pública de oscilação para conferir o número final.</p>
   <p id="placarF"></p>
   <p><b>Relatos:</b> cada oscilação relatada é comparada com raios, vento, chuva, faltas, consumo do estado e cidades vizinhas na mesma hora. É uma coincidência de tempo e lugar, não um laudo. A chance de oscilação de uma cidade muda quando pelo menos 3 pessoas acompanham; a do país, a partir de 30 oscilações e 10 pessoas. Pelo Telegram, o número da conta fica cifrado e só a contagem é publicada.</p>
   <p><b>Resolução:</b> o clima vem em células de cerca de 100 km. Não prevê defeito em transformador, poda ou manobra na sua rua.</p>
@@ -87,7 +97,7 @@
   <p><b>Usinas:</b> localização e potência do cadastro SIGA da ANEEL. Posições erradas foram corrigidas com o OpenStreetMap e o cadastro das distribuidoras; as que não puderam ser confirmadas aparecem mais claras no mapa. A disponibilidade e a geração são as últimas publicadas pelo ONS, em geral do dia anterior.</p>
   <p><b>Linhas regionais de 69 a 220 kV:</b> © colaboradores do <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, licença ODbL. Traçado parcial, fora do cálculo de risco.</p>
   <p><b>Rede de distribuição, 13,8 a 138 kV:</b> cadastro geográfico (BDGD) que cada distribuidora entrega à ANEEL uma vez por ano. Traçado simplificado, sem dados de consumidores.</p>
-  <p><b>Busca por CEP:</b> o número digitado é consultado no ViaCEP.</p>
+  <p><b>Busca por rua e CEP:</b> o texto digitado é consultado no OpenStreetMap (Nominatim) e o CEP, no ViaCEP. © colaboradores do OpenStreetMap.</p>
   <p><b>Mapas:</b> Esri, OpenStreetMap e NASA GIBS. Formato dos dados das distribuidoras e seleção das linhas e usinas a partir do projeto Geowatch (Apache 2.0; dados ODbL).</p>
   <p class="nota">Uso informativo e não comercial. Em emergência, siga a Defesa Civil e a sua distribuidora.</p>
   <form method="dialog"><button class="cheio">Fechar</button></form>

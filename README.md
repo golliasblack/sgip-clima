@@ -64,7 +64,7 @@ Outros canais, só para as linhas privadas:
 - **Usinas:** cadastro da ANEEL a partir de 1 MW, com disponibilidade e geração horária do ONS.
 - **Malha:** rede do ONS por tensão ou por risco, e rede regional de 69 a 220 kV do OpenStreetMap.
 
-A rede das distribuidoras (13,8 a 138 kV) fica no ramo `mt`, em blocos de 0,25 grau, a partir da BDGD da ANEEL. Ela muda uma vez por ano: para atualizar, abra **Actions > Rede de distribuicao (manual) > Run workflow**.
+A rede das distribuidoras (13,8 a 138 kV) fica no ramo `mt`, em blocos de 0,25 grau, a partir da BDGD da ANEEL. Ela muda uma vez por ano: para atualizar, abra **Actions > Rede de distribuicao (manual) > Run workflow**. O mesmo fluxo gera o ramo `eletrica`; o `municipios.json` recalculado sai nesse ramo, para copiar ao principal.
 
 As posições erradas do cadastro de usinas foram corrigidas por `pesquisa/localizar_usinas.py`. O ponto original fica em `orig`, dentro de `usinas.json`. Para apontar outra, use **Informar posição certa** na tela da usina.
 
@@ -113,6 +113,19 @@ Em julho e agosto, com poucas tempestades, só o clima explicou cerca de 9%. O t
 | Novembro e dezembro de 2025, temporada de temporais | 17,4% | 26,3% |
 | Setembro e outubro de 2026 | 13,8% | 18,2% |
 | Setembro e outubro de 2026, 1 h antes, com a medição ao vivo | não testado | 23,6% |
+
+### Rua ou subestação como referência (`eletrica.js`)
+A pessoa escolhe uma rua, um CEP, uma subestação ou um toque no mapa. O SGIP acha o alimentador mais próximo e calcula para aquele ponto:
+- resistência, reatância, indutância, curto-circuito e X/R, com o cabo de cada trecho desde a subestação (BDGD);
+- queda de tensão com a carga média e de pico, repartida pela potência dos transformadores;
+- oscilações por ano abaixo de 90, 70 e 50% da tensão, pela posição das faltas em cada alimentador da mesma barra, mais as linhas do ONS;
+- ordem de ressonância entre os capacitores e a rede. É triagem: não há medição pública de harmônicos.
+
+A leitura do especialista segue regras fixas sobre esses números; não é um modelo de linguagem. As premissas estão marcadas como PREMISSA no código.
+
+**Histórico por alimentador.** Prever as faltas de 2026 com o histórico de 2024 e 2025 de cada barra errou em média 15 faltas, contra 22 usando a média da região (4.993 barras, 18 distribuidoras em que o nome do alimentador casa com o cadastro). Nas outras, as faltas da região são repartidas pela extensão da rede.
+
+Os dados ficam no ramo `eletrica`, gerados pelo mesmo fluxo manual da rede de distribuição.
 
 O estudo do histórico (quedas de usinas, queimadas, calor e vento) está em [`pesquisa/HISTORICO.md`](pesquisa/HISTORICO.md).
 
