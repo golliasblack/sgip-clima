@@ -1,0 +1,11 @@
+name: Teste de endereco
+on: { push: { branches: [sonda3] } }
+permissions: { contents: read }
+jobs:
+  n:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          H=(-H "Origin: https://golliasblack.github.io" -H "Referer: https://golliasblack.github.io/" -A "SGIP-Clima/1.0 (github.com/golliasblack/sgip-clima)")
+          curl -sS -m 30 -D - "${H[@]}" "https://nominatim.openstreetmap.org/search?q=Avenida+Albino+de+Almeida%2C+Resende&format=jsonv2&countrycodes=br&limit=3&addressdetails=1&accept-language=pt-BR" | cut -c1-1200; sleep 3; echo
+          curl -sS -m 30 -D - "${H[@]}" "https://brasilapi.com.br/api/cep/v2/01310100" | cut -c1-900
