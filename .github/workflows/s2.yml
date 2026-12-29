@@ -1,0 +1,30 @@
+name: Faltas por alimentador
+on: { push: { branches: [ele] } }
+permissions: { contents: read }
+jobs:
+  listar:
+    runs-on: ubuntu-latest
+    outputs: { grupos: "${{ steps.l.outputs.grupos }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - { id: l, run: python3 distribuicao/listar.py }
+  a:
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { y: [2024, 2025, 2026] } }
+    name: alim ${{ matrix.y }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages duckdb pandas pyarrow pytz
+      - run: python3 distribuicao/faltas_alimentador.py ${{ matrix.y }}
+      - uses: actions/upload-artifact@v4
+        with: { name: "a-${{ matrix.y }}", path: saida, retention-days: 5 }
+  junta:
+    needs: [a]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: s, merge-multiple: true }
+      - run: |
+          cd s && ls -la | awk '{print $5,$9}' | sort -rn | head -30 && git init -q -b ele-alim && git config user.name bot && git config user.email bot@users.noreply.github.com && git add -A && git commit -qm dados && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ele-alim
