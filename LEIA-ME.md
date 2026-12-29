@@ -1,0 +1,1 @@
+Resumo elétrico da média tensão por bloco de 0,25 grau: impedância da subestação até cada trecho, carga, capacitores e faltas por ano de cada alimentador. Fonte: ANEEL (BDGD e interrupções). Gerado por distribuicao/ no ramo principal.
