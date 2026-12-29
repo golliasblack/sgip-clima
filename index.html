@@ -65,12 +65,13 @@
     <p>Veja o risco de faltar energia na sua cidade, hora a hora.</p>
     <label>Seu nome (opcional)<input name="nome" autocomplete="given-name" maxlength="60"></label>
     <div class="procura"><label>Sua cidade<input name="cidade" type="text" autocomplete="off" placeholder="Digite o nome"></label><ul id="entradaR" class="achados" hidden></ul></div>
+    <div class="procura"><label>Sua rua, CEP ou subestação (opcional)<input name="ponto" type="text" autocomplete="off" placeholder="Em branco: cidade toda"></label><ul id="entradaP" class="achados" hidden></ul></div>
     <label class="chave"><span><b>Lembrar neste aparelho</b><small>Desligue em computador compartilhado</small></span><input name="lembrar" type="checkbox" role="switch" checked></label>
     <button type="button" id="gps" class="leve">Usar minha localização</button>
     <p class="erro" role="alert"></p>
     <button class="cheio" type="submit">Começar</button>
     <button type="button" id="depois" class="leve larga">Ver o mapa do Brasil</button>
-    <p class="nota">Nome e cidade ficam só neste navegador. Ninguém mais vê.</p>
+    <p class="nota">Nome, cidade e ponto ficam só neste navegador. O endereço digitado vai ao OpenStreetMap só para achar a posição.</p>
   </form>
 </dialog>
 <dialog id="ponto" aria-labelledby="tPonto">

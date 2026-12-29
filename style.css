@@ -77,3 +77,4 @@ button.casa{border:0;display:flex;align-items:center;gap:5px;pointer-events:auto
 .sinais{margin:6px 0;padding-left:18px}.sinais li{margin:5px 0}.hip{padding:10px 12px;border-radius:9px;background:var(--card)}#relato .cheio{margin-top:12px}.hist{list-style:none;margin:6px 0;padding:0}.hist li{padding:7px 0;border-bottom:1px solid var(--linha);font-size:14px}.hist button{float:right;padding:3px 8px;font-size:12.5px}
 
 .elo{border:0;background:none;color:var(--ac);padding:2px 4px;font-size:inherit;text-decoration:underline}.mira,.mira canvas{cursor:crosshair!important}#ponto h2{margin-top:0}#ponto .cheio{margin-top:10px}.dt h3{font-size:14.5px;margin:16px 0 8px}
+@media(max-height:700px){#entrada,#ponto{max-height:calc(100dvh - 16px);overflow:auto}}
